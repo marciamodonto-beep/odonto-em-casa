@@ -23,7 +23,7 @@
 <section id="area" hidden>
 
 <h2>Visão geral dos cadastros</h2><div id="indicadores" class="indicadores"></div>
-<div class="filtros-admin"><label>Nome<input id="f_nome"></label><label>CRO<input id="f_cro"></label><label>Estado<input id="f_estado"></label><label>Município<input id="f_cidade"></label><label>Situação<select id="f_status"><option value="">Todas</option><option value="pendente">Pendentes</option><option value="aprovado">Aprovados</option><option value="correcao">Aguardando correção</option><option value="reprovado">Reprovados</option><option value="suspenso">Suspensos</option></select></label></div>
+<div class="filtros-admin"><label>Nome<input id="f_nome"></label><label>Registro profissional<input id="f_cro"></label><label>Categoria<input id="f_categoria"></label><label>Estado<input id="f_estado"></label><label>Município<input id="f_cidade"></label><label>Situação<select id="f_status"><option value="">Todas</option><option value="pendente">Pendentes</option><option value="aprovado">Aprovados</option><option value="correcao">Aguardando correção</option><option value="reprovado">Reprovados</option><option value="suspenso">Suspensos</option></select></label></div>
 <button id="exportar" onclick="exportar()" disabled>Exportar lista filtrada (CSV)</button><p id="total"></p>
 
 <button onclick="carregar()">
@@ -85,7 +85,7 @@ return;
 mensagem.textContent = "Área administrativa";
 area.hidden = false;
 
-for (const id of ["f_nome","f_cro","f_estado","f_cidade","f_status"]) document.getElementById(id).addEventListener("input", renderizar);
+for (const id of ["f_nome","f_cro","f_categoria","f_estado","f_cidade","f_status"]) document.getElementById(id).addEventListener("input", renderizar);
 await carregar();
 await carregarSolicitacoes();
 }
@@ -134,33 +134,43 @@ function renderizar(){
  for(const [status,label] of [["","Total"],...Object.entries(rotulos)]){
   const box=document.createElement("div"); box.className="card"; campo(box,label,String(status?cadastros.filter(d=>d.status_aprovacao===status).length:cadastros.length)); indicadores.append(box);
  }
- filtrados=cadastros.filter(d=>[["nome","f_nome"],["cro","f_cro"],["estado","f_estado"],["cidade","f_cidade"]].every(([k,id])=>normal(d[k]).includes(normal(el(id).value))) && (!el("f_status").value||d.status_aprovacao===el("f_status").value));
+ filtrados=cadastros.filter(d=>[["nome","f_nome"],["cro","f_cro"],["categoria_codigo","f_categoria"],["estado","f_estado"],["cidade","f_cidade"]].every(([k,id])=>normal(d[k]).includes(normal(el(id).value))) && (!el("f_status").value||d.status_aprovacao===el("f_status").value));
  el("total").textContent="Cadastros encontrados: "+filtrados.length; el("exportar").disabled=!filtrados.length; lista.replaceChildren();
  if(!filtrados.length) lista.textContent="Nenhum cadastro encontrado.";
  for(const d of filtrados){
   const card=document.createElement("div"); card.className="card";
-  for(const [label,key] of [["Nome","nome"],["Categoria","categoria_codigo"],["CRO","cro"],["UF do CRO","uf_cro"],["Estado","estado"],["Município","cidade"],["Especialidades","especialidades"],["Habilitações","habilitacoes"],["Serviços","servicos_oferecidos"],["Descrição","descricao"],["Municípios atendidos","cidades_atendidas"],["WhatsApp","whatsapp"],["Instagram","instagram"],["Disponibilidade","disponibilidade"],["Observação ao dentista","observacao_admin"]]) campo(card,label,d[key]);
-  campo(card,"Situação",rotulos[d.status_aprovacao]||d.status_aprovacao); campo(card,"Última análise",dataBR(d.data_ultima_analise)); campo(card,"Verificação CRO",dataBR(d.data_verificacao_cro)); campo(card,"Autorização de publicação",d.autorizacao_publicacao?"Sim":"Não"); campo(card,"Declaração de veracidade",d.declaracao_veracidade?"Sim":"Não");
+  for(const [label,key] of [["Nome","nome"],["Categoria","categoria_codigo"],["Registro profissional","cro"],["UF do registro","uf_cro"],["Estado","estado"],["Município","cidade"],["Especialidades","especialidades"],["Habilitações","habilitacoes"],["Serviços","servicos_oferecidos"],["Descrição","descricao"],["Municípios atendidos","cidades_atendidas"],["WhatsApp","whatsapp"],["Instagram","instagram"],["Disponibilidade","disponibilidade"],["Observação ao profissional","observacao_admin"]]) campo(card,label,d[key]);
+  campo(card,"Situação",rotulos[d.status_aprovacao]||d.status_aprovacao); campo(card,"Última análise",dataBR(d.data_ultima_analise)); campo(card,"Verificação do registro",dataBR(d.data_verificacao_cro)); campo(card,"Autorização de publicação",d.autorizacao_publicacao?"Sim":"Não"); campo(card,"Declaração de veracidade",d.declaracao_veracidade?"Sim":"Não");
+  if(d.categoria_codigo==="tecnico_enfermagem"){
+   for(const [label,key] of [["Enfermeiro supervisor","supervisor_nome"],["COREN do supervisor","supervisor_coren"],["UF do COREN","supervisor_uf_coren"],["Vínculo","supervisor_vinculo"]]) campo(card,label,d[key]);
+   campo(card,"Supervisão verificada",d.supervisao_verificada?"Sim":"Não");campo(card,"Data da verificação",dataBR(d.data_verificacao_supervisao));
+   const s=document.createElement("button");s.textContent=d.supervisao_verificada?"Revogar supervisão":"Verificar supervisão";s.onclick=()=>supervisao(d,s);card.append(s);
+  }
   const foto=d.foto_url; if(foto) campo(card,"URL da foto",foto);
   for(const [status,label] of [["aprovado",d.status_aprovacao==="suspenso"?"Reativar":"Aprovar"],["correcao","Solicitar correção"],["reprovado","Reprovar"],["suspenso","Suspender"],["pendente","Retornar à análise"]]){
-   if(status===d.status_aprovacao) continue; const b=document.createElement("button"); b.textContent=label; b.onclick=()=>alterar(d,status,b); card.append(b);
+   if(status===d.status_aprovacao || (status==="aprovado"&&d.categoria_codigo==="tecnico_enfermagem"&&!d.supervisao_verificada)) continue; const b=document.createElement("button"); b.textContent=label; b.onclick=()=>alterar(d,status,b); card.append(b);
   }
   const b=document.createElement("button"), h=document.createElement("div"); b.textContent="Ver histórico de decisões"; b.onclick=()=>historico(d.id,h); card.append(b,h); lista.append(card);
  }
 }
 async function historico(id,box){box.textContent="Carregando...";try{const rows=await paginar("historico_administrativo","*",q=>q.eq("dentista_id",id));box.replaceChildren();if(!rows.length)box.textContent="Nenhuma decisão registrada pelo novo painel.";rows.sort((a,b)=>b.criado_em.localeCompare(a.criado_em));for(const r of rows)campo(box,dataBR(r.criado_em),`${rotulos[r.status_anterior]||r.status_anterior} → ${rotulos[r.status_novo]||r.status_novo} | ${r.observacao||"Sem observação"}`);}catch(e){box.textContent="Erro: "+e.message;}}
+async function supervisao(d,b){
+ if(!confirm(d.supervisao_verificada?"Revogar a verificação da supervisão?":"Confirma que verificou o registro do enfermeiro e o vínculo de supervisão?"))return;
+ const obs=prompt("Observação administrativa sobre a supervisão:");if(obs===null||!obs.trim())return;
+ b.disabled=true;try{const {error}=await clienteSupabase.rpc(d.supervisao_verificada?"revogar_supervisao":"verificar_supervisao",{p_dentista_id:d.id,p_observacao:obs.trim()});if(error)throw error;alert("Supervisão atualizada.");await carregar();}catch(e){alert("Erro: "+e.message);}finally{b.disabled=false;}
+}
 async function alterar(d,status,b){
  if(b.disabled)return;
- if(status==="aprovado"&&!confirm("Você verificou o CRO e as informações profissionais? A aprovação poderá publicar o perfil."))return;
+ if(status==="aprovado"&&!confirm("Você verificou o registro profissional e as informações profissionais? A aprovação poderá publicar o perfil."))return;
  if(status!=="aprovado"&&!confirm("Alterar situação para "+rotulos[status]+"?"))return;
- const obs=prompt("Observação visível ao dentista (não inclua dados sigilosos):"); if(obs===null)return;
+ const obs=prompt("Observação visível ao profissional (não inclua dados sigilosos):"); if(obs===null)return;
  if(["correcao","reprovado","suspenso"].includes(status)&&!obs.trim()){alert("Informe o motivo.");return;}
  b.disabled=true;
  try{const {error}=await clienteSupabase.rpc("gerenciar_cadastro",{p_dentista_id:d.id,p_status:status,p_observacao:obs.trim()||null,p_cro_verificado:status==="aprovado"});if(error)throw error;alert("Cadastro atualizado.");await carregar();}catch(e){alert("Erro: "+e.message);}finally{b.disabled=false;}
 }
 function exportar(){
  if(!pronto||!filtrados.length||!confirm("Exportar dados cadastrais para uso administrativo privado?"))return;
- const chaves=["nome","cro","uf_cro","estado","cidade","status_aprovacao","criado_em","data_ultima_analise"];
+ const chaves=["nome","categoria_codigo","cro","uf_cro","estado","cidade","status_aprovacao","criado_em","data_ultima_analise"];
  const csv=v=>{let s=String(v??"");if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
  const texto=[chaves.join(";"),...filtrados.map(d=>chaves.map(k=>csv(d[k])).join(";"))].join("\r\n");
  const url=URL.createObjectURL(new Blob(["\uFEFF",texto],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="cadastros-odonto-em-casa.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -177,7 +187,7 @@ const contador = document.getElementById("contador_solicitacoes");
 lista.textContent = "Carregando solicitações...";
 
 let data;
-try { const status=el("f_solicitacao").value; data=await paginar("solicitacoes_alteracao","*, dentistas(nome, cro, uf_cro)",status?q=>q.eq("status",status):null); data.sort((a,b)=>b.criado_em.localeCompare(a.criado_em)); } catch(error){contador.textContent="";lista.textContent="Erro: "+error.message;return;}
+try { const status=el("f_solicitacao").value; data=await paginar("solicitacoes_alteracao","*, dentistas(nome, cro, uf_cro, categoria_codigo)",status?q=>q.eq("status",status):null); data.sort((a,b)=>b.criado_em.localeCompare(a.criado_em)); } catch(error){contador.textContent="";lista.textContent="Erro: "+error.message;return;}
 contador.textContent = "Solicitações encontradas: " + data.length;
 
 lista.textContent = "";
@@ -194,8 +204,9 @@ item.className = "card";
 const dentista = solicitacao.dentistas || {};
 
 campo(item, "Nome", dentista.nome || "Não identificado");
-campo(item, "CRO", dentista.cro || "");
-campo(item, "UF do CRO", dentista.uf_cro || "");
+campo(item, "Categoria", dentista.categoria_codigo);
+campo(item, "Registro profissional", dentista.cro || "");
+campo(item, "UF do registro", dentista.uf_cro || "");
 
 campo(item, "Especialidades solicitadas",
 solicitacao.especialidades.join(", "));

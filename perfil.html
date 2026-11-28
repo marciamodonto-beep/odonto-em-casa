@@ -23,19 +23,19 @@
 <p id="status"></p><p id="observacao_cadastro" role="status" hidden></p>
 
 <form id="formulario">
-<label for="categoria_atual">Categoria profissional</label><input id="categoria_atual" value="Cirurgião-dentista — CRO" readonly>
-<p class="note">Nesta fase, somente a odontologia está habilitada para cadastro.</p>
+<label for="categoria_atual">Categoria profissional</label><select id="categoria_atual" required disabled><option value="">Carregando categorias...</option></select>
+<p class="note">Somente categorias liberadas pela administração podem receber novos cadastros.</p>
 
 <label for="nome">Nome completo</label>
 <input id="nome" required>
 
-<label for="cro">Número do CRO</label>
+<label for="cro">Número do registro profissional</label>
 <input id="cro" required>
 
-<label for="uf_cro">UF do CRO</label>
+<label for="uf_cro">UF do registro profissional</label>
 <input id="uf_cro" maxlength="2" required>
 
-<label for="especialidades">Especialidades registradas</label>
+<fieldset id="supervisao" hidden><legend>Supervisão de enfermagem</legend><p>Atuação sob supervisão de enfermeiro. A administração deverá verificar o vínculo e o registro.</p><label for="supervisor_nome">Nome do enfermeiro supervisor</label><input id="supervisor_nome" disabled><label for="supervisor_coren">COREN do supervisor</label><input id="supervisor_coren" disabled><label for="supervisor_uf_coren">UF do COREN</label><input id="supervisor_uf_coren" maxlength="2" disabled><label for="supervisor_vinculo">Vínculo de supervisão</label><input id="supervisor_vinculo" disabled><p id="situacao_supervisao"></p></fieldset><label for="especialidades">Especialidades registradas</label>
 <textarea id="especialidades"
 placeholder="Separe por vírgulas"></textarea>
 
@@ -141,6 +141,10 @@ const clienteSupabase = window.supabase.createClient(
 "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu"
 );
 let usuario;
+let categorias = [];
+const supervisores = ["supervisor_nome","supervisor_coren","supervisor_uf_coren","supervisor_vinculo"];
+function atualizarCategoria(){ const c=categorias.find(x=>x.codigo===elemento("categoria_atual").value); const exige=c?.exige_supervisao===true || elemento("categoria_atual").value==="tecnico_enfermagem"; elemento("supervisao").hidden=!exige; for(const id of supervisores){elemento(id).disabled=!exige||perfilExistente;elemento(id).required=exige&&!perfilExistente;} document.querySelector('label[for="cro"]').textContent="Número do "+(c?.conselho||"registro profissional"); document.querySelector('label[for="uf_cro"]').textContent="UF do "+(c?.conselho||"registro profissional"); }
+elemento("categoria_atual").addEventListener("change",atualizarCategoria);
 let perfilExistente = false;
 let fotoAtual = null;
 
@@ -165,7 +169,7 @@ return document.getElementById(id);
 
 function bloquear() {
 elemento("formulario")
-.querySelectorAll("input, textarea, button")
+.querySelectorAll("input, textarea, button, select")
 .forEach(campo => campo.disabled = true);
 }
 function habilitarEdicao() {
@@ -221,7 +225,15 @@ bloquear();
 return;
 }
 
+const cat=await clienteSupabase.rpc("listar_categorias_ativas");
+if(cat.error){elemento("status").textContent="Não foi possível carregar as categorias.";bloquear();return;}
+categorias=cat.data||[];
+const seletor=elemento("categoria_atual"); seletor.replaceChildren(new Option("Selecione a profissão",""));
+for(const c of categorias) seletor.add(new Option(c.nome+" — "+c.conselho,c.codigo));
 if (resultado.data) {
+const codigo=resultado.data.categoria_codigo; if(!categorias.some(c=>c.codigo===codigo)) seletor.add(new Option(codigo+" (categoria inativa)",codigo)); seletor.value=codigo;
+for(const id of supervisores) elemento(id).value=resultado.data[id]||"";
+elemento("situacao_supervisao").textContent=resultado.data.supervisao_verificada?"Supervisão verificada":"Supervisão ainda não verificada";
 
 perfilExistente = true;
 elemento("link_horarios").hidden = false;
@@ -254,6 +266,7 @@ aviso.hidden = !resultado.data.observacao_admin && resultado.data.status_aprovac
 aviso.textContent = (resultado.data.observacao_admin ? "Observação administrativa: " + resultado.data.observacao_admin : "") + (resultado.data.status_aprovacao === "correcao" ? " | Corrija os campos permitidos, salve e avise a administração pelo WhatsApp. Para campos bloqueados, solicite orientação." : "");
 
 habilitarEdicao();
+atualizarCategoria();
 elemento("area_solicitacao").hidden = false;
 
 elemento("novas_especialidades").value =
@@ -316,6 +329,7 @@ solicitacao.servicos_oferecidos.join(", ");
 } else {
 elemento("status").textContent =
 "Preencha seu cadastro profissional.";
+seletor.disabled=!categorias.length; elemento("salvar").disabled=!categorias.length; if(categorias.length===1) seletor.value=categorias[0].codigo; atualizarCategoria();
 }
 
 }
@@ -349,6 +363,7 @@ perfil[id] = campo.value.trim();
 
 });
 
+if(!perfilExistente){ const c=categorias.find(x=>x.codigo===elemento("categoria_atual").value); if(!c){alert("Selecione uma categoria ativa.");elemento("salvar").disabled=false;return;} perfil.categoria_codigo=c.codigo; if(c.exige_supervisao||c.codigo==="tecnico_enfermagem"){for(const id of supervisores) perfil[id]=elemento(id).value.trim(); perfil.supervisor_uf_coren=perfil.supervisor_uf_coren.toUpperCase(); if(supervisores.some(id=>!perfil[id])){alert("Preencha os dados de supervisão.");elemento("salvar").disabled=false;return;}} }
 perfil.uf_cro = perfil.uf_cro.toUpperCase();
 perfil.aprovado = false;
 perfil.status_aprovacao = "pendente";
@@ -401,7 +416,7 @@ const uf = elemento("uf_cro").value;
 const mensagem =
 "Olá! Enviei uma solicitação para análise no Odonto em Casa.\n\n" +
 "Nome: " + nome + "\n" +
-"CRO: " + cro + " - " + uf + "\n\n" +
+"Registro profissional: " + cro + " - " + uf + "\n\n" +
 "Aguardo a análise administrativa. Obrigado(a)!";
 
 const link = "https://wa.me/" + numero +
