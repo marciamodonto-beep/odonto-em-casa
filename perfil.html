@@ -47,14 +47,13 @@ placeholder="Separe por vírgulas"></textarea>
 <textarea id="descricao" rows="4"></textarea>
 
 <label for="estado">Estado de atendimento</label>
-<input id="estado" required>
+<select id="estado" required><option value="">Selecione o estado</option></select>
 
 <label for="cidade">Cidade principal</label>
-<input id="cidade" required>
+<select id="cidade" required><option value="">Selecione o município</option></select>
 
 <label for="cidades_atendidas">Cidades atendidas</label>
-<textarea id="cidades_atendidas"
-placeholder="Separe por vírgulas"></textarea>
+<input id="cidades_atendidas" type="hidden"><label for="municipio_extra">Adicionar município atendido (mesma UF)</label><select id="municipio_extra"><option value="">Selecione</option></select><button type="button" id="adicionar_municipio">Adicionar município</button><div id="municipios_lista"></div><p id="geo_status" role="status" class="note"></p><button type="button" id="geo_repetir" hidden>Tentar carregar municípios novamente</button>
 
 <label for="servicos_oferecidos">Serviços oferecidos</label>
 <textarea id="servicos_oferecidos"
@@ -201,6 +200,28 @@ elemento("salvar").disabled = false;
 elemento("salvar").textContent = "Salvar alterações";
 
 }
+
+const ufs = {AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
+const geoNorm = x => String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
+let geoSeq=0, geoPronto=false, geoMunicipios=[], geoExtras=[], geoCidade="";
+for(const [uf,nome] of Object.entries(ufs).sort((a,b)=>a[1].localeCompare(b[1],"pt-BR"))) elemento("estado").add(new Option(nome,uf));
+function renderExtras(){
+ elemento("cidades_atendidas").value=geoExtras.join(", ");
+ const area=elemento("municipios_lista");area.replaceChildren();
+ geoExtras.forEach((nome,i)=>{const linha=document.createElement("div");linha.className="municipio-item";const texto=document.createElement("span");texto.textContent=nome+(geoMunicipios.includes(nome)?"":" (revisar)");const b=document.createElement("button");b.type="button";b.textContent="Remover";b.setAttribute("aria-label","Remover "+nome);b.onclick=()=>{geoExtras.splice(i,1);renderExtras();};linha.append(texto,b);area.append(linha);});
+}
+async function carregarGeo(cidade="",extras=[]){
+ const seq=++geoSeq, uf=elemento("estado").value;geoCidade=cidade;geoExtras=[...extras];geoPronto=false;geoMunicipios=[];
+ const c=elemento("cidade"), e=elemento("municipio_extra");c.replaceChildren(new Option("Selecione o município",""));e.replaceChildren(new Option("Selecione",""));c.disabled=e.disabled=elemento("adicionar_municipio").disabled=true;renderExtras();elemento("geo_repetir").hidden=true;
+ if(!uf){elemento("geo_status").textContent="Selecione o estado de atendimento.";return;}
+ elemento("geo_status").textContent="Carregando municípios do IBGE…";
+ try{const r=await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados/"+encodeURIComponent(uf)+"/municipios?orderBy=nome");if(!r.ok)throw Error();const dados=await r.json();if(seq!==geoSeq)return;if(!Array.isArray(dados)||!dados.length)throw Error();geoMunicipios=dados.map(x=>x.nome);for(const nome of geoMunicipios){c.add(new Option(nome,nome));e.add(new Option(nome,nome));}const canon=x=>geoMunicipios.find(n=>geoNorm(n)===geoNorm(x));c.value=canon(cidade)||"";geoExtras=[...new Set(extras.map(x=>canon(x)||x))];geoPronto=true;c.disabled=e.disabled=elemento("adicionar_municipio").disabled=false;renderExtras();elemento("geo_status").textContent=(cidade&&!c.value)?"Município anterior não localizado. Selecione o município correto.":"Selecione apenas municípios onde realmente atende.";
+ }catch{if(seq!==geoSeq)return;elemento("geo_status").textContent="Não foi possível consultar o IBGE. Seus dados anteriores não foram alterados.";elemento("geo_repetir").hidden=false;}
+}
+elemento("estado").addEventListener("change",()=>carregarGeo());
+elemento("geo_repetir").onclick=()=>carregarGeo(geoCidade,geoExtras);
+elemento("adicionar_municipio").onclick=()=>{const n=elemento("municipio_extra").value;if(geoPronto&&geoMunicipios.includes(n)&&!geoExtras.includes(n)&&n!==elemento("cidade").value){geoExtras.push(n);renderExtras();}};
+
 async function iniciar() {
 
 const { data, error } =
@@ -271,6 +292,9 @@ aviso.hidden = !resultado.data.observacao_admin && resultado.data.status_aprovac
 aviso.textContent = (resultado.data.observacao_admin ? "Observação administrativa: " + resultado.data.observacao_admin : "") + (resultado.data.status_aprovacao === "correcao" ? " | Corrija os campos permitidos, salve e avise a administração pelo WhatsApp. Para campos bloqueados, solicite orientação." : "");
 
 habilitarEdicao();
+const ufAnterior=resultado.data.estado;
+elemento("estado").value=Object.keys(ufs).find(u=>geoNorm(u)===geoNorm(ufAnterior)||geoNorm(ufs[u])===geoNorm(ufAnterior))||"";
+await carregarGeo(resultado.data.cidade,resultado.data.cidades_atendidas||[]);
 atualizarCategoria();
 elemento("editar_supervisor").hidden = codigo !== "tecnico_enfermagem";
 elemento("editar_supervisor").disabled = false;
@@ -347,6 +371,8 @@ elemento("formulario").addEventListener(
 evento.preventDefault();
 
 if (!usuario || editandoSupervisor) return;
+if (!geoPronto || !geoMunicipios.includes(elemento("cidade").value) || geoExtras.some(n=>!geoMunicipios.includes(n))) { alert("Confira o estado e os municípios de atendimento antes de salvar."); return; }
+geoExtras=geoExtras.filter(n=>n!==elemento("cidade").value);renderExtras();
 if (perfilOriginal?.aprovado && !elemento("autorizacao_publicacao").checked && !confirm("Retirar a autorização suspenderá seu perfil. Deseja continuar?")) return;
 
 elemento("salvar").disabled = true;
