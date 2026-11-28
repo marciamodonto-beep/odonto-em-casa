@@ -35,7 +35,7 @@
 <label for="uf_cro">UF do registro profissional</label>
 <input id="uf_cro" maxlength="2" required>
 
-<fieldset id="supervisao" hidden><legend>Supervisão de enfermagem</legend><p>Atuação sob supervisão de enfermeiro. A administração deverá verificar o vínculo e o registro.</p><label for="supervisor_nome">Nome do enfermeiro supervisor</label><input id="supervisor_nome" disabled><label for="supervisor_coren">COREN do supervisor</label><input id="supervisor_coren" disabled><label for="supervisor_uf_coren">UF do COREN</label><input id="supervisor_uf_coren" maxlength="2" disabled><label for="supervisor_vinculo">Vínculo de supervisão</label><input id="supervisor_vinculo" disabled><p id="situacao_supervisao"></p></fieldset><label for="especialidades">Especialidades registradas</label>
+<fieldset id="supervisao" hidden><legend>Supervisão de enfermagem</legend><p>Atuação sob supervisão de enfermeiro. A administração deverá verificar o vínculo e o registro.</p><label for="supervisor_nome">Nome do enfermeiro supervisor</label><input id="supervisor_nome" disabled><label for="supervisor_coren">COREN do supervisor</label><input id="supervisor_coren" disabled><label for="supervisor_uf_coren">UF do COREN</label><input id="supervisor_uf_coren" maxlength="2" disabled><label for="supervisor_vinculo">Vínculo de supervisão</label><input id="supervisor_vinculo" disabled><p id="situacao_supervisao"></p><button type="button" id="editar_supervisor" hidden>Alterar supervisor</button><button type="button" id="salvar_supervisor" hidden>Enviar novos dados de supervisão</button><button type="button" id="cancelar_supervisor" hidden>Cancelar alteração</button></fieldset><label for="especialidades">Especialidades registradas</label>
 <textarea id="especialidades"
 placeholder="Separe por vírgulas"></textarea>
 
@@ -85,6 +85,7 @@ Autorizo a publicação das informações
 do meu perfil profissional após aprovação. Posso retirar esta autorização ao editar meu perfil.
 </label>
 
+<p class="note" id="aviso_publicacao" hidden>Retirar a autorização suspende um perfil aprovado. Autorizar novamente não republica o perfil: será necessária nova aprovação administrativa.</p>
 <button id="salvar" type="submit">
 Enviar cadastro para análise
 </button>
@@ -146,6 +147,8 @@ const supervisores = ["supervisor_nome","supervisor_coren","supervisor_uf_coren"
 function atualizarCategoria(){ const c=categorias.find(x=>x.codigo===elemento("categoria_atual").value); const exige=c?.exige_supervisao===true || elemento("categoria_atual").value==="tecnico_enfermagem"; elemento("supervisao").hidden=!exige; for(const id of supervisores){elemento(id).disabled=!exige||perfilExistente;elemento(id).required=exige&&!perfilExistente;} document.querySelector('label[for="cro"]').textContent="Número do "+(c?.conselho||"registro profissional"); document.querySelector('label[for="uf_cro"]').textContent="UF do "+(c?.conselho||"registro profissional"); }
 elemento("categoria_atual").addEventListener("change",atualizarCategoria);
 let perfilExistente = false;
+let perfilOriginal = null;
+let editandoSupervisor = false;
 let fotoAtual = null;
 
 const campos = [
@@ -236,11 +239,13 @@ for(const id of supervisores) elemento(id).value=resultado.data[id]||"";
 elemento("situacao_supervisao").textContent=resultado.data.supervisao_verificada?"Supervisão verificada":"Supervisão ainda não verificada";
 
 perfilExistente = true;
+perfilOriginal = resultado.data;
+elemento("aviso_publicacao").hidden = false;
 elemento("link_horarios").hidden = false;
 fotoAtual = resultado.data.foto_url ?? null;
 
 
-  if (["pendente","correcao"].includes(resultado.data.status_aprovacao)) {
+  if (["pendente","correcao","suspenso"].includes(resultado.data.status_aprovacao)) {
 elemento("area_notificacao").hidden = false;
 elemento("area_notificacao").style.display = "block";
 }
@@ -267,6 +272,8 @@ aviso.textContent = (resultado.data.observacao_admin ? "Observação administrat
 
 habilitarEdicao();
 atualizarCategoria();
+elemento("editar_supervisor").hidden = codigo !== "tecnico_enfermagem";
+elemento("editar_supervisor").disabled = false;
 elemento("area_solicitacao").hidden = false;
 
 elemento("novas_especialidades").value =
@@ -339,7 +346,8 @@ elemento("formulario").addEventListener(
 
 evento.preventDefault();
 
-if (!usuario) return;
+if (!usuario || editandoSupervisor) return;
+if (perfilOriginal?.aprovado && !elemento("autorizacao_publicacao").checked && !confirm("Retirar a autorização suspenderá seu perfil. Deseja continuar?")) return;
 
 elemento("salvar").disabled = true;
 
@@ -385,7 +393,7 @@ p_autorizacao_publicacao: perfil.autorizacao_publicacao
 .insert(perfil);
 
 if (error) {
-alert("Não foi possível salvar: " + error.message);
+alert(error.code === "23505" ? "Já existe um cadastro com este registro profissional ou esta conta. Entre em contato com a administração." : "Não foi possível salvar: " + error.message);
 elemento("salvar").disabled = false;
 return;
 }
@@ -424,6 +432,31 @@ const link = "https://wa.me/" + numero +
 
 window.open(link, "_blank", "noopener,noreferrer");
 }
+function modoSupervisor(ativo) {
+ editandoSupervisor = ativo;
+ for (const id of supervisores) elemento(id).disabled = !ativo;
+ elemento("editar_supervisor").hidden = ativo;
+ for (const id of ["salvar_supervisor","cancelar_supervisor"]) { elemento(id).hidden = !ativo; elemento(id).disabled = !ativo; }
+ elemento("salvar").disabled = ativo;
+}
+elemento("editar_supervisor").addEventListener("click", () => modoSupervisor(true));
+elemento("cancelar_supervisor").addEventListener("click", () => {
+ for (const id of supervisores) elemento(id).value = perfilOriginal[id] || "";
+ modoSupervisor(false);
+});
+elemento("salvar_supervisor").addEventListener("click", async () => {
+ if (!editandoSupervisor || perfilOriginal?.categoria_codigo !== "tecnico_enfermagem") return;
+ const [nome,coren,uf,vinculo] = supervisores.map(id => elemento(id).value.trim());
+ if (!nome || !coren || !vinculo || !/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(uf.toUpperCase())) { alert("Preencha os dados do supervisor e uma UF válida."); return; }
+ if (!confirm("A alteração cancela a verificação anterior e suspende um perfil aprovado até nova análise. Continuar?")) return;
+ const botao = elemento("salvar_supervisor"); botao.disabled = true; elemento("cancelar_supervisor").disabled = true;
+ try {
+ const {error} = await clienteSupabase.rpc("alterar_meu_supervisor", {p_nome:nome,p_coren:coren,p_uf:uf.toUpperCase(),p_vinculo:vinculo});
+ if (error) { alert("Não foi possível alterar o supervisor: " + error.message); return; }
+ alert("Dados enviados. A supervisão precisa de nova verificação administrativa."); location.reload();
+ } catch { alert("Falha de conexão. Consulte o perfil antes de tentar novamente."); }
+ finally { botao.disabled = false; elemento("cancelar_supervisor").disabled = false; }
+});
 iniciar();
 elemento("enviar_solicitacao").addEventListener(
 "click", async function () {
@@ -458,7 +491,7 @@ elemento("novos_servicos").value
 
 if (error) {
 alert(
-error.code === "23505"
+(error.code === "23505" || error.message === "Ja existe solicitacao pendente")
 ? "Você já possui uma solicitação pendente."
 : "Não foi possível enviar a solicitação."
 );
