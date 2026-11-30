@@ -1,12 +1,21 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Perfil Profissional - Odonto em Casa</title>
-
-
 <link rel="stylesheet" href="estilo.css">
+<style>
+[hidden]{display:none!important}
+.perfil fieldset{margin:18px 0;padding:16px;border:1px solid #ccc;border-radius:8px;min-width:0}
+.registro-item,.municipio-item{padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:8px;overflow-wrap:anywhere}
+.acoes-perfil{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acoes-perfil button{width:auto;max-width:100%}
+.situacao-aprovado{color:#176b39}
+.situacao-pendente{color:#855b00}
+.situacao-reprovado,.situacao-suspenso{color:#a32626}
+</style>
 </head>
 
 <body class="perfil">
@@ -14,54 +23,90 @@
 <header>
 <h1>ODONTO EM CASA</h1>
 <p>Meu perfil profissional</p>
-<nav aria-label="Navegação principal"><a href="buscar.html">Buscar profissionais</a><a href="painel.html">Meu painel</a></nav>
+<nav aria-label="Navegação principal">
+<a href="buscar.html">Buscar profissionais</a>
+<a href="painel.html">Meu painel</a>
+</nav>
 </header>
 
 <main id="area" hidden>
 
 <h2>Cadastro profissional</h2>
-<p id="status"></p><p id="observacao_cadastro" role="status" hidden></p>
+<p id="status" role="status"></p>
+<p id="observacao_cadastro" hidden></p>
 
 <form id="formulario">
-<label for="categoria_atual">Categoria profissional</label><select id="categoria_atual" required disabled><option value="">Carregando categorias...</option></select>
+
+<label for="categoria_atual">Categoria profissional</label>
+<select id="categoria_atual" required></select>
 <p class="note">Somente categorias liberadas pela administração podem receber novos cadastros.</p>
 
 <label for="nome">Nome completo</label>
 <input id="nome" required>
 
 <label for="cro">Número do registro profissional</label>
-<input id="cro" required>
+<input id="cro" maxlength="50" required>
 
 <label for="uf_cro">UF do registro profissional</label>
-<input id="uf_cro" maxlength="2" required>
+<select id="uf_cro" required></select>
 
-<fieldset id="supervisao" hidden><legend>Supervisão de enfermagem</legend><p>Atuação sob supervisão de enfermeiro. A administração deverá verificar o vínculo e o registro.</p><label for="supervisor_nome">Nome do enfermeiro supervisor</label><input id="supervisor_nome" disabled><label for="supervisor_coren">COREN do supervisor</label><input id="supervisor_coren" disabled><label for="supervisor_uf_coren">UF do COREN</label><input id="supervisor_uf_coren" maxlength="2" disabled><label for="supervisor_vinculo">Vínculo de supervisão</label><input id="supervisor_vinculo" disabled><p id="situacao_supervisao"></p><button type="button" id="editar_supervisor" hidden>Alterar supervisor</button><button type="button" id="salvar_supervisor" hidden>Enviar novos dados de supervisão</button><button type="button" id="cancelar_supervisor" hidden>Cancelar alteração</button></fieldset><label for="especialidades">Especialidades registradas</label>
-<textarea id="especialidades"
-placeholder="Separe por vírgulas"></textarea>
+<fieldset id="supervisao" hidden>
+<legend>Supervisão de enfermagem</legend>
+<label for="supervisor_nome">Nome do enfermeiro supervisor</label>
+<input id="supervisor_nome" disabled>
+<label for="supervisor_coren">COREN do supervisor</label>
+<input id="supervisor_coren" disabled>
+<label for="supervisor_uf_coren">UF do COREN</label>
+<select id="supervisor_uf_coren" disabled></select>
+<label for="supervisor_vinculo">Vínculo de supervisão</label>
+<input id="supervisor_vinculo" disabled>
+<p id="situacao_supervisao"></p>
+<button type="button" id="editar_supervisor" hidden>Alterar supervisor</button>
+<button type="button" id="salvar_supervisor" hidden>Enviar novos dados</button>
+<button type="button" id="cancelar_supervisor" hidden>Cancelar</button>
+</fieldset>
+
+<label for="especialidades">Especialidades registradas</label>
+<textarea id="especialidades" placeholder="Separe por vírgulas"></textarea>
 
 <label for="habilitacoes">Habilitações</label>
-<textarea id="habilitacoes"
-placeholder="Separe por vírgulas"></textarea>
+<textarea id="habilitacoes" placeholder="Separe por vírgulas"></textarea>
 
 <label for="descricao">Descrição profissional</label>
 <textarea id="descricao" rows="4"></textarea>
 
-<label for="estado">Estado de atendimento</label>
-<select id="estado" required><option value="">Selecione o estado</option></select>
+<fieldset id="geo_inicial">
+<legend>Locais de atendimento</legend>
 
-<label for="cidade">Cidade principal</label>
-<select id="cidade" required><option value="">Selecione o município</option></select>
+<label for="estado">Estado do município principal</label>
+<select id="estado"></select>
 
-<label for="cidades_atendidas">Cidades atendidas</label>
-<input id="cidades_atendidas" type="hidden"><label for="municipio_extra">Adicionar município atendido (mesma UF)</label><select id="municipio_extra"><option value="">Selecione</option></select><button type="button" id="adicionar_municipio">Adicionar município</button><div id="municipios_lista"></div><p id="geo_status" role="status" class="note"></p><button type="button" id="geo_repetir" hidden>Tentar carregar municípios novamente</button>
+<label for="cidade">Município principal</label>
+<select id="cidade"></select>
+
+<label for="estado_extra">Estado do município adicional</label>
+<select id="estado_extra"></select>
+
+<label for="municipio_extra">Município adicional</label>
+<select id="municipio_extra"></select>
+
+<button type="button" id="adicionar_municipio">Adicionar município</button>
+<div id="municipios_lista"></div>
+
+<label>
+<input type="checkbox" id="regularidade_inicial">
+Declaro possuir ou providenciar a regularidade profissional necessária para os locais informados, comprometendo-me a não exercer atividades sem a autorização exigida.
+</label>
+
+<p class="note">A publicação de cada local dependerá da aprovação do perfil e do registro profissional correspondente à UF.</p>
+</fieldset>
 
 <label for="servicos_oferecidos">Serviços oferecidos</label>
-<textarea id="servicos_oferecidos"
-placeholder="Separe por vírgulas"></textarea>
+<textarea id="servicos_oferecidos" placeholder="Separe por vírgulas"></textarea>
 
-<label for="disponibilidade">Disponibilidade (observações complementares)</label>
+<label for="disponibilidade">Disponibilidade — observações complementares</label>
 <textarea id="disponibilidade"></textarea>
-<p class="note">Para configurar dias e períodos, salve o cadastro primeiro e acesse Minha disponibilidade.</p>
+
 <a id="link_horarios" class="contact" href="disponibilidade.html" hidden>Configurar dias e períodos</a>
 
 <label for="whatsapp">WhatsApp profissional</label>
@@ -71,469 +116,939 @@ placeholder="Separe por vírgulas"></textarea>
 <input id="instagram">
 
 <label>
-<input type="checkbox"
-id="declaracao_veracidade" required>
-Declaro que as informações profissionais
-fornecidas são verdadeiras.
+<input type="checkbox" id="declaracao_veracidade" required>
+Declaro que as informações profissionais fornecidas são verdadeiras.
 </label>
 
 <label>
-<input type="checkbox"
-id="autorizacao_publicacao" required>
-Autorizo a publicação das informações
-do meu perfil profissional após aprovação. Posso retirar esta autorização ao editar meu perfil.
+<input type="checkbox" id="autorizacao_publicacao" required>
+Autorizo a publicação das informações do meu perfil profissional após aprovação.
 </label>
 
-<p class="note" id="aviso_publicacao" hidden>Retirar a autorização suspende um perfil aprovado. Autorizar novamente não republica o perfil: será necessária nova aprovação administrativa.</p>
-<button id="salvar" type="submit">
-Enviar cadastro para análise
-</button>
+<p class="note" id="aviso_publicacao" hidden>Retirar a autorização suspende um perfil aprovado. Uma nova publicação dependerá de nova aprovação administrativa.</p>
+
+<button id="salvar" type="submit">Enviar cadastro para análise</button>
 
 </form>
 
-  <div id="area_notificacao" hidden style="display:none;">
-<p>Avise a administração sobre o envio para análise.</p>
+<section id="area_registros" hidden>
+<h2>Meus registros profissionais</h2>
+<p class="note">Cada registro será conferido individualmente. A aprovação em uma UF não substitui a aprovação nas demais.</p>
 
-<button type="button" onclick="notificarWhatsApp()">
-Notificar administração pelo WhatsApp
-</button>
-</div>
+<div id="registros_lista"></div>
+
+<fieldset id="novo_registro">
+<legend>Adicionar registro profissional</legend>
+<label for="cro_adicional">Número do CRO</label>
+<input id="cro_adicional" maxlength="50">
+
+<label for="uf_adicional">UF do CRO</label>
+<select id="uf_adicional"></select>
+
+<button type="button" id="salvar_registro">Cadastrar CRO adicional</button>
+</fieldset>
+</section>
+
+<section id="area_regioes" hidden>
+<h2>Meus municípios de atendimento</h2>
+
+<p class="note">Você pode administrar seus municípios sem solicitar uma nova aprovação administrativa para cada local. A publicação continua condicionada à regularidade e ao CRO aprovado na respectiva UF.</p>
+
+<div id="regioes_lista"></div>
+
+<fieldset id="nova_regiao">
+<legend>Adicionar município de atendimento</legend>
+
+<label for="uf_regiao">Estado</label>
+<select id="uf_regiao"></select>
+
+<label for="municipio_regiao">Município</label>
+<select id="municipio_regiao"></select>
+
+<label>
+<input type="checkbox" id="regularidade_regiao">
+Declaro a regularidade profissional necessária para atuar neste município.
+</label>
+
+<button type="button" id="salvar_regiao">Adicionar município</button>
+</fieldset>
+</section>
+
+<section id="area_publicacao" hidden>
+<h2>Autorização de publicação</h2>
+<p id="situacao_publicacao"></p>
+<button type="button" id="retirar_publicacao">Retirar autorização de publicação</button>
+</section>
+
 <section id="area_solicitacao" hidden>
-
 <h2>Alteração de qualificações profissionais</h2>
-
-<p>
-As alterações serão submetidas à análise administrativa.
-Mantenha as qualificações atuais que deseja preservar.
-</p>
+<p>As alterações serão submetidas à análise administrativa. Mantenha as qualificações atuais que deseja preservar.</p>
 
 <label for="novas_especialidades">Especialidades registradas</label>
-<textarea id="novas_especialidades"
-placeholder="Separe por vírgulas"></textarea>
+<textarea id="novas_especialidades"></textarea>
 
 <label for="novas_habilitacoes">Habilitações</label>
-<textarea id="novas_habilitacoes"
-placeholder="Separe por vírgulas"></textarea>
+<textarea id="novas_habilitacoes"></textarea>
 
 <label for="novos_servicos">Serviços oferecidos</label>
-<textarea id="novos_servicos"
-placeholder="Separe por vírgulas"></textarea>
+<textarea id="novos_servicos"></textarea>
 
-<button type="button" id="enviar_solicitacao">
-Solicitar alteração de qualificações
-</button>
-
+<button type="button" id="enviar_solicitacao">Solicitar alteração de qualificações</button>
 <p id="situacao_solicitacao"></p>
-
 </section>
-<button onclick="location.href='painel.html'">
-Voltar ao painel
-</button>
+
+<section id="area_notificacao" hidden>
+<h2>Contato administrativo</h2>
+<button type="button" id="notificar">Contatar administração pelo WhatsApp</button>
+</section>
+
+<button type="button" onclick="location.href='painel.html'">Voltar ao painel</button>
 
 </main>
+
+<footer>Odonto em Casa · Saúde domiciliar</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
+"use strict";
 
 const clienteSupabase = window.supabase.createClient(
 "https://sbubucjwxgtckdwedose.supabase.co",
 "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu"
 );
-let usuario;
+
+const el = id => document.getElementById(id);
+const valor = id => el(id).value.trim();
+const separar = texto => texto.split(",").map(x=>x.trim()).filter(Boolean);
+
+const ufs = {
+AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",
+BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",
+ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",
+MT:"Mato Grosso",MS:"Mato Grosso do Sul",
+MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",
+PR:"Paraná",PE:"Pernambuco",PI:"Piauí",
+RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",
+RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",
+SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",
+TO:"Tocantins"
+};
+
+const situacoes = {
+pendente:"Aguardando análise",
+aprovado:"Aprovado",
+correcao:"Aguardando correção",
+reprovado:"Reprovado",
+suspenso:"Suspenso"
+};
+
+const supervisores = [
+"supervisor_nome",
+"supervisor_coren",
+"supervisor_uf_coren",
+"supervisor_vinculo"
+];
+
+let usuario = null;
+let perfil = null;
 let categorias = [];
-const supervisores = ["supervisor_nome","supervisor_coren","supervisor_uf_coren","supervisor_vinculo"];
-function atualizarCategoria(){ const c=categorias.find(x=>x.codigo===elemento("categoria_atual").value); const exige=c?.exige_supervisao===true || elemento("categoria_atual").value==="tecnico_enfermagem"; elemento("supervisao").hidden=!exige; for(const id of supervisores){elemento(id).disabled=!exige||perfilExistente;elemento(id).required=exige&&!perfilExistente;} document.querySelector('label[for="cro"]').textContent="Número do "+(c?.conselho||"registro profissional"); document.querySelector('label[for="uf_cro"]').textContent="UF do "+(c?.conselho||"registro profissional"); }
-elemento("categoria_atual").addEventListener("change",atualizarCategoria);
-let perfilExistente = false;
-let perfilOriginal = null;
+let extras = new Map();
+let registros = [];
+let regioes = [];
 let editandoSupervisor = false;
-let fotoAtual = null;
+let ocupado = false;
 
-const campos = [
-"nome", "cro", "uf_cro",
-"especialidades", "habilitacoes",
-"descricao", "estado", "cidade",
-"cidades_atendidas", "servicos_oferecidos",
-"disponibilidade", "whatsapp", "instagram",
-"declaracao_veracidade",
-"autorizacao_publicacao"
-];
+const cacheMunicipios = new Map();
+const sequencias = new Map();
 
-const listas = [
-"especialidades", "habilitacoes",
-"cidades_atendidas", "servicos_oferecidos"
-];
-
-function elemento(id) {
-return document.getElementById(id);
+function preencherUF(id){
+const campo=el(id);
+campo.replaceChildren(new Option("Selecione o estado",""));
+Object.entries(ufs)
+.sort((a,b)=>a[1].localeCompare(b[1],"pt-BR"))
+.forEach(([uf,nome])=>campo.add(new Option(nome+" — "+uf,uf)));
 }
 
-function bloquear() {
-elemento("formulario")
-.querySelectorAll("input, textarea, button, select")
-.forEach(campo => campo.disabled = true);
+[
+"uf_cro","estado","estado_extra","uf_adicional",
+"uf_regiao","supervisor_uf_coren"
+].forEach(preencherUF);
+
+async function rpc(nome,parametros={}){
+const {data,error}=await clienteSupabase.rpc(nome,parametros);
+if(error)throw error;
+return data;
 }
-function habilitarEdicao() {
 
+function erroMensagem(error){
+if(error?.code==="23505" ||
+error?.message==="Registro profissional ja cadastrado"){
+return "Já existe um cadastro com este registro profissional ou município.";
+}
+return error?.message || "Falha de conexão. Tente novamente.";
+}
 
-bloquear();
+async function executar(botao,acao){
+if(ocupado)return;
+ocupado=true;
+botao.disabled=true;
+try{
+await acao();
+}catch(error){
+alert(erroMensagem(error));
+}finally{
+ocupado=false;
+botao.disabled=false;
+}
+}
 
-const editaveis = [
-"descricao",
-"estado",
-"cidade",
-"cidades_atendidas",
-"whatsapp",
-"instagram",
-"disponibilidade",
-"autorizacao_publicacao"
-];
+function adicionarTexto(area,texto,classe){
+const p=document.createElement("p");
+p.textContent=texto;
+if(classe)p.className=classe;
+area.append(p);
+return p;
+}
 
-editaveis.forEach(id => {
-elemento(id).disabled = false;
+function botaoAcao(area,texto,acao){
+const b=document.createElement("button");
+b.type="button";
+b.textContent=texto;
+b.onclick=()=>executar(b,acao);
+area.append(b);
+return b;
+}
+
+function dataFormatada(data){
+if(!data)return "";
+const d=new Date(data);
+return Number.isNaN(d.getTime())?"":d.toLocaleDateString("pt-BR");
+}
+
+function elegivel(){
+return perfil &&
+perfil.declaracao_veracidade===true &&
+perfil.autorizacao_publicacao===true &&
+["pendente","correcao","aprovado"].includes(perfil.status_aprovacao) &&
+categorias.some(c=>c.codigo===perfil.categoria_codigo);
+}
+
+async function carregarMunicipios(idUF,idMunicipio){
+const uf=valor(idUF);
+const campo=el(idMunicipio);
+const seq=(sequencias.get(idMunicipio)||0)+1;
+sequencias.set(idMunicipio,seq);
+
+campo.disabled=true;
+campo.replaceChildren(new Option(
+uf?"Carregando municípios...":"Selecione o estado primeiro",""
+));
+
+if(!uf)return;
+
+try{
+let dados=cacheMunicipios.get(uf);
+
+if(!dados){
+dados=await rpc("listar_municipios_ibge",{p_uf:uf});
+if(!Array.isArray(dados)||!dados.length){
+throw new Error("Municípios indisponíveis.");
+}
+cacheMunicipios.set(uf,dados);
+}
+
+if(sequencias.get(idMunicipio)!==seq)return;
+
+campo.replaceChildren(new Option("Selecione o município",""));
+
+dados.forEach(m=>{
+campo.add(new Option(m.municipio,m.codigo_ibge));
 });
 
-elemento("autorizacao_publicacao").required = false;
+campo.disabled=false;
 
-elemento("salvar").disabled = false;
-elemento("salvar").textContent = "Salvar alterações";
-
+}catch(error){
+if(sequencias.get(idMunicipio)!==seq)return;
+campo.replaceChildren(new Option("Falha ao carregar. Selecione o estado novamente.",""));
+alert(erroMensagem(error));
+}
 }
 
-const ufs = {AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
-const geoNorm = x => String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
-let geoSeq=0, geoPronto=false, geoMunicipios=[], geoExtras=[], geoCidade="";
-for(const [uf,nome] of Object.entries(ufs).sort((a,b)=>a[1].localeCompare(b[1],"pt-BR"))) elemento("estado").add(new Option(nome,uf));
+el("estado").onchange=()=>carregarMunicipios("estado","cidade");
+el("estado_extra").onchange=()=>carregarMunicipios("estado_extra","municipio_extra");
+el("uf_regiao").onchange=()=>carregarMunicipios("uf_regiao","municipio_regiao");
+
 function renderExtras(){
- elemento("cidades_atendidas").value=geoExtras.join(", ");
- const area=elemento("municipios_lista");area.replaceChildren();
- geoExtras.forEach((nome,i)=>{const linha=document.createElement("div");linha.className="municipio-item";const texto=document.createElement("span");texto.textContent=nome+(geoMunicipios.includes(nome)?"":" (revisar)");const b=document.createElement("button");b.type="button";b.textContent="Remover";b.setAttribute("aria-label","Remover "+nome);b.onclick=()=>{geoExtras.splice(i,1);renderExtras();};linha.append(texto,b);area.append(linha);});
+const area=el("municipios_lista");
+area.replaceChildren();
+
+for(const [codigo,m] of extras){
+const linha=document.createElement("div");
+linha.className="municipio-item";
+adicionarTexto(linha,m.nome+" — "+m.uf);
+botaoAcao(linha,"Remover",async()=>{
+extras.delete(codigo);
+renderExtras();
+});
+area.append(linha);
 }
-async function carregarGeo(cidade="",extras=[]){
- const seq=++geoSeq, uf=elemento("estado").value;geoCidade=cidade;geoExtras=[...extras];geoPronto=false;geoMunicipios=[];
- const c=elemento("cidade"), e=elemento("municipio_extra");c.replaceChildren(new Option("Selecione o município",""));e.replaceChildren(new Option("Selecione",""));c.disabled=e.disabled=elemento("adicionar_municipio").disabled=true;renderExtras();elemento("geo_repetir").hidden=true;
- if(!uf){elemento("geo_status").textContent="Selecione o estado de atendimento.";return;}
- elemento("geo_status").textContent="Carregando municípios do IBGE…";
- try{const r=await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados/"+encodeURIComponent(uf)+"/municipios?orderBy=nome");if(!r.ok)throw Error();const dados=await r.json();if(seq!==geoSeq)return;if(!Array.isArray(dados)||!dados.length)throw Error();geoMunicipios=dados.map(x=>x.nome);for(const nome of geoMunicipios){c.add(new Option(nome,nome));e.add(new Option(nome,nome));}const canon=x=>geoMunicipios.find(n=>geoNorm(n)===geoNorm(x));c.value=canon(cidade)||"";geoExtras=[...new Set(extras.map(x=>canon(x)||x))];geoPronto=true;c.disabled=e.disabled=elemento("adicionar_municipio").disabled=false;renderExtras();elemento("geo_status").textContent=(cidade&&!c.value)?"Município anterior não localizado. Selecione o município correto.":"Selecione apenas municípios onde realmente atende.";
- }catch{if(seq!==geoSeq)return;elemento("geo_status").textContent="Não foi possível consultar o IBGE. Seus dados anteriores não foram alterados.";elemento("geo_repetir").hidden=false;}
 }
-elemento("estado").addEventListener("change",()=>carregarGeo());
-elemento("geo_repetir").onclick=()=>carregarGeo(geoCidade,geoExtras);
-elemento("adicionar_municipio").onclick=()=>{const n=elemento("municipio_extra").value;if(geoPronto&&geoMunicipios.includes(n)&&!geoExtras.includes(n)&&n!==elemento("cidade").value){geoExtras.push(n);renderExtras();}};
 
-async function iniciar() {
+el("adicionar_municipio").onclick=()=>{
+const campo=el("municipio_extra");
+const codigo=campo.value;
 
-const { data, error } =
-await clienteSupabase.auth.getUser();
+if(!codigo||campo.disabled){
+alert("Selecione um município.");
+return;
+}
 
-if (error || !data.user) {
+if(codigo===valor("cidade")||extras.has(codigo)){
+alert("Este município já está selecionado.");
+return;
+}
+
+extras.set(codigo,{
+nome:campo.selectedOptions[0].textContent,
+uf:valor("estado_extra")
+});
+
+renderExtras();
+};
+
+function atualizarCategoria(){
+const categoria=categorias.find(c=>c.codigo===valor("categoria_atual"));
+const exige=categoria?.exige_supervisao===true ||
+valor("categoria_atual")==="tecnico_enfermagem";
+
+el("supervisao").hidden=!exige;
+
+for(const id of supervisores){
+el(id).disabled=!exige||!!perfil;
+el(id).required=exige&&!perfil;
+}
+
+document.querySelector('label[for="cro"]').textContent=
+"Número do "+(categoria?.conselho||"registro profissional");
+
+document.querySelector('label[for="uf_cro"]').textContent=
+"UF do "+(categoria?.conselho||"registro profissional");
+}
+
+el("categoria_atual").onchange=atualizarCategoria;
+
+function preencherPerfil(){
+const campos=[
+"nome","cro","uf_cro","especialidades",
+"habilitacoes","descricao","servicos_oferecidos",
+"disponibilidade","whatsapp","instagram",
+"declaracao_veracidade","autorizacao_publicacao"
+];
+
+for(const id of campos){
+const campo=el(id);
+const dado=perfil[id];
+
+if(campo.type==="checkbox"){
+campo.checked=dado===true;
+}else{
+campo.value=Array.isArray(dado)?dado.join(", "):dado??"";
+}
+}
+
+[
+"nome","cro","uf_cro","categoria_atual",
+"especialidades","habilitacoes",
+"servicos_oferecidos","declaracao_veracidade"
+].forEach(id=>el(id).disabled=true);
+
+el("autorizacao_publicacao").required=false;
+el("geo_inicial").hidden=true;
+el("geo_inicial").disabled=true;
+el("aviso_publicacao").hidden=false;
+el("link_horarios").hidden=false;
+el("salvar").textContent="Salvar alterações";
+
+el("status").textContent="Situação do perfil: "+
+(situacoes[perfil.status_aprovacao]||perfil.status_aprovacao);
+
+el("observacao_cadastro").hidden=!perfil.observacao_admin;
+el("observacao_cadastro").textContent=perfil.observacao_admin||"";
+
+el("area_publicacao").hidden=false;
+el("situacao_publicacao").textContent=
+perfil.autorizacao_publicacao
+?"Autorização concedida."
+:"Autorização retirada.";
+
+el("retirar_publicacao").hidden=!perfil.autorizacao_publicacao;
+
+el("area_notificacao").hidden=false;
+
+for(const id of supervisores){
+el(id).value=perfil[id]||"";
+}
+
+el("situacao_supervisao").textContent=
+perfil.supervisao_verificada
+?"Supervisão verificada"
+:"Supervisão ainda não verificada";
+
+el("editar_supervisor").hidden=
+perfil.categoria_codigo!=="tecnico_enfermagem";
+
+atualizarCategoria();
+}
+
+async function carregarRegistros(){
+const area=el("registros_lista");
+area.replaceChildren();
+adicionarTexto(area,"Carregando registros...");
+
+try{
+registros=await rpc("listar_meus_registros_profissionais")||[];
+area.replaceChildren();
+
+if(!registros.length){
+adicionarTexto(area,"Nenhum registro encontrado.");
+}
+
+for(const r of registros){
+const linha=document.createElement("div");
+linha.className="registro-item";
+
+adicionarTexto(linha,
+r.conselho+"-"+r.uf+" — "+r.numero_registro);
+
+adicionarTexto(linha,
+r.principal?"Registro principal":"Registro adicional");
+
+adicionarTexto(linha,
+situacoes[r.status_verificacao]||r.status_verificacao,
+"situacao-"+r.status_verificacao);
+
+if(r.criado_em){
+adicionarTexto(linha,"Cadastrado em: "+dataFormatada(r.criado_em));
+}
+
+if(r.data_verificacao){
+adicionarTexto(linha,"Última verificação: "+dataFormatada(r.data_verificacao));
+}
+
+if(r.observacao_admin){
+adicionarTexto(linha,"Observação: "+r.observacao_admin);
+}
+
+area.append(linha);
+}
+
+}catch(error){
+area.replaceChildren();
+adicionarTexto(area,"Não foi possível consultar os registros.");
+botaoAcao(area,"Tentar novamente",carregarRegistros);
+}
+}
+
+el("salvar_registro").onclick=()=>executar(
+el("salvar_registro"),async()=>{
+
+if(!elegivel())throw new Error("Perfil não elegível para novos registros.");
+
+const numero=valor("cro_adicional");
+const uf=valor("uf_adicional");
+
+if(!/[a-zA-Z0-9]/.test(numero)||!ufs[uf]){
+throw new Error("Informe um número de CRO e uma UF válidos.");
+}
+
+await rpc("cadastrar_meu_registro_profissional",{
+p_numero_registro:numero,
+p_uf:uf
+});
+
+el("cro_adicional").value="";
+el("uf_adicional").value="";
+
+await carregarRegistros();
+await carregarRegioes();
+
+alert("Registro cadastrado. Aguarde a conferência administrativa.");
+});
+
+async function carregarRegioes(){
+const area=el("regioes_lista");
+area.replaceChildren();
+adicionarTexto(area,"Carregando municípios...");
+
+try{
+regioes=await rpc("listar_minhas_regioes_atendimento")||[];
+area.replaceChildren();
+
+if(!regioes.length){
+adicionarTexto(area,"Nenhum município cadastrado.");
+}
+
+for(const r of regioes){
+const linha=document.createElement("div");
+linha.className="municipio-item";
+
+adicionarTexto(linha,r.municipio+" — "+r.uf);
+
+if(r.principal){
+adicionarTexto(linha,"Município principal");
+}
+
+adicionarTexto(linha,
+r.ativo_profissional?"Ativo no cadastro":"Desativado pelo profissional");
+
+adicionarTexto(linha,
+"Regularidade declarada: "+(r.declaracao_regularidade?"Sim":"Não"));
+
+const croAprovado=registros.some(c=>
+c.uf===r.uf &&
+c.conselho==="CRO" &&
+c.status_verificacao==="aprovado"
+);
+
+const regiaoPermitida=["pendente","aprovado"].includes(r.status_verificacao);
+
+const elegivelPublicacao=
+perfil.aprovado===true &&
+perfil.status_aprovacao==="aprovado" &&
+perfil.autorizacao_publicacao===true &&
+perfil.declaracao_veracidade===true &&
+!!perfil.data_verificacao_cro &&
+categorias.some(c=>c.codigo===perfil.categoria_codigo) &&
+r.ativo_profissional &&
+r.declaracao_regularidade &&
+regiaoPermitida &&
+croAprovado;
+
+adicionarTexto(linha,
+elegivelPublicacao
+?"Requisitos cadastrais de publicação atendidos"
+:"Publicação não habilitada",
+elegivelPublicacao?"situacao-aprovado":"situacao-pendente");
+
+if(!croAprovado){
+adicionarTexto(linha,"CRO aprovado nesta UF ainda não confirmado.");
+}
+
+if(!regiaoPermitida){
+adicionarTexto(linha,
+"Restrição administrativa: "+
+(situacoes[r.status_verificacao]||r.status_verificacao));
+}
+
+const acoes=document.createElement("div");
+acoes.className="acoes-perfil";
+
+if(r.ativo_profissional){
+
+botaoAcao(acoes,"Desativar município",async()=>{
+if(!confirm("Deseja desativar este município de atendimento?"))return;
+
+await rpc("desativar_minha_regiao_atendimento",{
+p_codigo_ibge:r.codigo_ibge
+});
+
+await carregarRegioes();
+});
+
+if(elegivel()&&regiaoPermitida){
+
+if(!r.declaracao_regularidade&&r.status_verificacao==="pendente"){
+
+botaoAcao(acoes,"Declarar regularidade",async()=>{
+if(!confirm("Você declara possuir a regularidade profissional necessária para atuar neste município?"))return;
+
+await rpc("declarar_regularidade_minha_regiao",{
+p_codigo_ibge:r.codigo_ibge
+});
+
+await carregarRegioes();
+});
+
+}
+
+if(!r.principal&&r.declaracao_regularidade){
+
+botaoAcao(acoes,"Definir como principal",async()=>{
+await rpc("definir_minha_regiao_principal",{
+p_codigo_ibge:r.codigo_ibge
+});
+
+await carregarRegioes();
+});
+
+}
+}
+
+}else if(elegivel()&&regiaoPermitida){
+
+botaoAcao(acoes,"Reativar município",async()=>{
+if(!confirm("Confirma a reativação e declara possuir a regularidade profissional necessária para atuar neste município?"))return;
+
+await rpc("reativar_minha_regiao_atendimento",{
+p_codigo_ibge:r.codigo_ibge,
+p_declaracao_regularidade:true
+});
+
+await carregarRegioes();
+});
+
+}
+
+linha.append(acoes);
+area.append(linha);
+}
+
+}catch(error){
+area.replaceChildren();
+adicionarTexto(area,"Não foi possível consultar os municípios cadastrados.");
+botaoAcao(area,"Tentar novamente",carregarRegioes);
+}
+}
+
+el("salvar_regiao").onclick=()=>executar(
+el("salvar_regiao"),async()=>{
+
+if(!elegivel()){
+throw new Error("Perfil não elegível para novos municípios.");
+}
+
+if(!valor("municipio_regiao")||el("municipio_regiao").disabled){
+throw new Error("Selecione um município.");
+}
+
+if(!el("regularidade_regiao").checked){
+throw new Error("Confirme a declaração de regularidade.");
+}
+
+await rpc("cadastrar_minha_regiao_atendimento",{
+p_codigo_ibge:valor("municipio_regiao"),
+p_declaracao_regularidade:true
+});
+
+el("regularidade_regiao").checked=false;
+el("municipio_regiao").value="";
+
+await carregarRegioes();
+});
+
+async function editarPerfil(autorizacao,somentePublicacao=false){
+await rpc("editar_meu_perfil",{
+p_descricao:somentePublicacao?perfil.descricao:valor("descricao"),
+p_estado:perfil.estado,
+p_cidade:perfil.cidade,
+p_cidades_atendidas:perfil.cidades_atendidas||[],
+p_whatsapp:somentePublicacao?perfil.whatsapp:valor("whatsapp"),
+p_instagram:somentePublicacao?perfil.instagram:valor("instagram"),
+p_foto_url:perfil.foto_url??null,
+p_disponibilidade:somentePublicacao?perfil.disponibilidade:valor("disponibilidade"),
+p_autorizacao_publicacao:autorizacao
+});
+}
+
+el("retirar_publicacao").onclick=()=>executar(
+el("retirar_publicacao"),async()=>{
+
+if(!confirm("Deseja retirar a autorização de publicação do seu perfil?"))return;
+
+await editarPerfil(false,true);
+
+alert("Autorização de publicação retirada.");
+location.reload();
+});
+
+el("formulario").onsubmit=evento=>{
+evento.preventDefault();
+
+executar(el("salvar"),async()=>{
+
+if(!usuario||editandoSupervisor)return;
+
+if(perfil){
+
+const autorizacao=el("autorizacao_publicacao").checked;
+
+if(perfil.autorizacao_publicacao&&!autorizacao){
+if(!confirm("Confirma a retirada da autorização de publicação?"))return;
+}
+
+await editarPerfil(autorizacao);
+
+alert("Perfil atualizado.");
+location.reload();
+return;
+}
+
+if(!valor("cidade")||el("cidade").disabled){
+throw new Error("Selecione o município principal.");
+}
+
+if(!el("regularidade_inicial").checked){
+throw new Error("Confirme a declaração de regularidade.");
+}
+
+const categoria=categorias.find(c=>c.codigo===valor("categoria_atual"));
+
+if(!categoria){
+throw new Error("Selecione uma categoria ativa.");
+}
+
+if(!/[a-zA-Z0-9]/.test(valor("cro"))||!ufs[valor("uf_cro")]){
+throw new Error("Informe um registro profissional válido.");
+}
+
+const exige=categoria.exige_supervisao===true;
+
+await rpc("cadastrar_meu_perfil_integrado",{
+p_categoria_codigo:categoria.codigo,
+p_nome:valor("nome"),
+p_numero_registro:valor("cro"),
+p_uf_registro:valor("uf_cro"),
+p_codigo_ibge_principal:valor("cidade"),
+p_codigos_ibge_adicionais:[...extras.keys()].filter(c=>c!==valor("cidade")),
+p_especialidades:separar(valor("especialidades")),
+p_habilitacoes:separar(valor("habilitacoes")),
+p_servicos_oferecidos:separar(valor("servicos_oferecidos")),
+p_descricao:valor("descricao"),
+p_disponibilidade:valor("disponibilidade"),
+p_whatsapp:valor("whatsapp"),
+p_instagram:valor("instagram"),
+p_declaracao_veracidade:el("declaracao_veracidade").checked,
+p_autorizacao_publicacao:el("autorizacao_publicacao").checked,
+p_declaracao_regularidade:el("regularidade_inicial").checked,
+p_supervisor_nome:exige?valor("supervisor_nome"):null,
+p_supervisor_coren:exige?valor("supervisor_coren"):null,
+p_supervisor_uf_coren:exige?valor("supervisor_uf_coren"):null,
+p_supervisor_vinculo:exige?valor("supervisor_vinculo"):null
+});
+
+alert("Cadastro enviado para análise. Você já pode consultar seus registros e municípios.");
+location.reload();
+
+});
+};
+
+async function carregarSolicitacao(){
+
+el("area_solicitacao").hidden=false;
+
+el("novas_especialidades").value=(perfil.especialidades||[]).join(", ");
+el("novas_habilitacoes").value=(perfil.habilitacoes||[]).join(", ");
+el("novos_servicos").value=(perfil.servicos_oferecidos||[]).join(", ");
+
+const {data,error}=await clienteSupabase
+.from("solicitacoes_alteracao")
+.select("*")
+.eq("dentista_id",perfil.id)
+.order("criado_em",{ascending:false})
+.limit(1)
+.maybeSingle();
+
+if(error){
+el("situacao_solicitacao").textContent="Não foi possível consultar as solicitações.";
+el("enviar_solicitacao").disabled=true;
+return;
+}
+
+if(!data)return;
+
+el("situacao_solicitacao").textContent=
+"Última solicitação: "+(situacoes[data.status]||data.status)+
+(data.observacao_admin?" | Observação: "+data.observacao_admin:"");
+
+if(data.status==="pendente"){
+
+el("novas_especialidades").value=(data.especialidades||[]).join(", ");
+el("novas_habilitacoes").value=(data.habilitacoes||[]).join(", ");
+el("novos_servicos").value=(data.servicos_oferecidos||[]).join(", ");
+
+[
+"novas_especialidades","novas_habilitacoes",
+"novos_servicos","enviar_solicitacao"
+].forEach(id=>el(id).disabled=true);
+
+}
+}
+
+el("enviar_solicitacao").onclick=()=>executar(
+el("enviar_solicitacao"),async()=>{
+
+if(!perfil)return;
+
+await rpc("solicitar_alteracao_perfil",{
+p_especialidades:separar(valor("novas_especialidades")),
+p_habilitacoes:separar(valor("novas_habilitacoes")),
+p_servicos_oferecidos:separar(valor("novos_servicos"))
+});
+
+alert("Solicitação enviada para análise.");
+location.reload();
+});
+
+function modoSupervisor(ativo){
+editandoSupervisor=ativo;
+
+supervisores.forEach(id=>el(id).disabled=!ativo);
+
+el("editar_supervisor").hidden=ativo;
+el("salvar_supervisor").hidden=!ativo;
+el("cancelar_supervisor").hidden=!ativo;
+el("salvar").disabled=ativo;
+}
+
+el("editar_supervisor").onclick=()=>modoSupervisor(true);
+
+el("cancelar_supervisor").onclick=()=>{
+supervisores.forEach(id=>el(id).value=perfil[id]||"");
+modoSupervisor(false);
+};
+
+el("salvar_supervisor").onclick=()=>executar(
+el("salvar_supervisor"),async()=>{
+
+if(!editandoSupervisor||
+perfil?.categoria_codigo!=="tecnico_enfermagem")return;
+
+if(supervisores.some(id=>!valor(id))){
+throw new Error("Preencha todos os dados do supervisor.");
+}
+
+if(!confirm("A alteração exigirá nova verificação administrativa. Continuar?"))return;
+
+await rpc("alterar_meu_supervisor",{
+p_nome:valor("supervisor_nome"),
+p_coren:valor("supervisor_coren"),
+p_uf:valor("supervisor_uf_coren"),
+p_vinculo:valor("supervisor_vinculo")
+});
+
+alert("Dados de supervisão enviados.");
+location.reload();
+});
+
+el("notificar").onclick=()=>executar(
+el("notificar"),async()=>{
+
+const numero=await rpc("obter_whatsapp_admin");
+
+if(!numero||!/^\d{10,15}$/.test(String(numero))){
+throw new Error("Contato administrativo indisponível.");
+}
+
+const mensagem=
+"Olá! Gostaria de tratar do meu cadastro no Odonto em Casa.\n\n"+
+"Nome: "+valor("nome")+"\n"+
+"Registro: "+valor("cro")+" - "+valor("uf_cro");
+
+window.open(
+"https://wa.me/"+numero+"?text="+encodeURIComponent(mensagem),
+"_blank","noopener,noreferrer"
+);
+});
+
+async function iniciar(){
+
+try{
+
+const {data,error}=await clienteSupabase.auth.getUser();
+
+if(error||!data.user){
 location.replace("index.html");
 return;
 }
 
-usuario = data.user;
+usuario=data.user;
 
-const resultado = await clienteSupabase
+const resultado=await clienteSupabase
 .from("dentistas")
 .select("*")
-.eq("usuario_id", usuario.id)
+.eq("usuario_id",usuario.id)
 .maybeSingle();
 
-elemento("area").hidden = false;
+if(resultado.error)throw resultado.error;
 
-if (resultado.error) {
-elemento("status").textContent =
-"Não foi possível consultar o cadastro.";
-bloquear();
-return;
+perfil=resultado.data;
+
+categorias=await rpc("listar_categorias_ativas")||[];
+
+const seletor=el("categoria_atual");
+
+seletor.replaceChildren(new Option("Selecione a profissão",""));
+
+for(const c of categorias){
+seletor.add(new Option(c.nome+" — "+c.conselho,c.codigo));
 }
 
-const cat=await clienteSupabase.rpc("listar_categorias_ativas");
-if(cat.error){elemento("status").textContent="Não foi possível carregar as categorias.";bloquear();return;}
-categorias=cat.data||[];
-const seletor=elemento("categoria_atual"); seletor.replaceChildren(new Option("Selecione a profissão",""));
-for(const c of categorias) seletor.add(new Option(c.nome+" — "+c.conselho,c.codigo));
-if (resultado.data) {
-const codigo=resultado.data.categoria_codigo; if(!categorias.some(c=>c.codigo===codigo)) seletor.add(new Option(codigo+" (categoria inativa)",codigo)); seletor.value=codigo;
-for(const id of supervisores) elemento(id).value=resultado.data[id]||"";
-elemento("situacao_supervisao").textContent=resultado.data.supervisao_verificada?"Supervisão verificada":"Supervisão ainda não verificada";
+if(perfil){
 
-perfilExistente = true;
-perfilOriginal = resultado.data;
-elemento("aviso_publicacao").hidden = false;
-elemento("link_horarios").hidden = false;
-fotoAtual = resultado.data.foto_url ?? null;
-
-
-  if (["pendente","correcao","suspenso"].includes(resultado.data.status_aprovacao)) {
-elemento("area_notificacao").hidden = false;
-elemento("area_notificacao").style.display = "block";
-}
-campos.forEach(id => {
-
-const campo = elemento(id);
-const valor = resultado.data[id];
-
-if (campo.type === "checkbox") {
-campo.checked = valor === true;
-} else {
-campo.value = Array.isArray(valor)
-? valor.join(", ")
-: valor ?? "";
+if(!categorias.some(c=>c.codigo===perfil.categoria_codigo)){
+seletor.add(new Option(
+perfil.categoria_codigo+" (categoria inativa)",
+perfil.categoria_codigo
+));
 }
 
-});
+seletor.value=perfil.categoria_codigo;
 
-elemento("status").textContent =
-"Situação: " + ({pendente:"Aguardando análise",aprovado:"Aprovado",correcao:"Aguardando correção",reprovado:"Reprovado",suspenso:"Suspenso"}[resultado.data.status_aprovacao] || resultado.data.status_aprovacao);
-const aviso = elemento("observacao_cadastro");
-aviso.hidden = !resultado.data.observacao_admin && resultado.data.status_aprovacao !== "correcao";
-aviso.textContent = (resultado.data.observacao_admin ? "Observação administrativa: " + resultado.data.observacao_admin : "") + (resultado.data.status_aprovacao === "correcao" ? " | Corrija os campos permitidos, salve e avise a administração pelo WhatsApp. Para campos bloqueados, solicite orientação." : "");
+preencherPerfil();
 
-habilitarEdicao();
-const ufAnterior=resultado.data.estado;
-elemento("estado").value=Object.keys(ufs).find(u=>geoNorm(u)===geoNorm(ufAnterior)||geoNorm(ufs[u])===geoNorm(ufAnterior))||"";
-await carregarGeo(resultado.data.cidade,resultado.data.cidades_atendidas||[]);
+if(perfil.categoria_codigo==="odontologia"){
+
+el("area_registros").hidden=false;
+el("area_regioes").hidden=false;
+
+el("novo_registro").disabled=!elegivel();
+el("nova_regiao").disabled=!elegivel();
+
+await carregarRegistros();
+await carregarRegioes();
+
+}
+
+await carregarSolicitacao();
+
+}else{
+
+el("status").textContent="Preencha seu cadastro profissional.";
+
+if(categorias.length===1){
+seletor.value=categorias[0].codigo;
+}
+
+el("salvar").disabled=!categorias.length;
+
 atualizarCategoria();
-elemento("editar_supervisor").hidden = codigo !== "tecnico_enfermagem";
-elemento("editar_supervisor").disabled = false;
-elemento("area_solicitacao").hidden = false;
 
-elemento("novas_especialidades").value =
-(resultado.data.especialidades || []).join(", ");
-
-elemento("novas_habilitacoes").value =
-(resultado.data.habilitacoes || []).join(", ");
-
-elemento("novos_servicos").value =
-(resultado.data.servicos_oferecidos || []).join(", ");
-
-const { data: solicitacao, error: erroSolicitacao } =
-await clienteSupabase
-.from("solicitacoes_alteracao")
-.select("*")
-.eq("dentista_id", resultado.data.id)
-.order("criado_em", { ascending: false })
-.limit(1)
-.maybeSingle();
-
-if (erroSolicitacao) {
-
-elemento("situacao_solicitacao").textContent =
-"Não foi possível consultar as solicitações.";
-
-} else if (solicitacao) {
-
-const situacoes = {
-pendente: "Aguardando análise",
-aprovado: "Aprovada",
-reprovado: "Não aprovada"
-};
-
-elemento("situacao_solicitacao").textContent =
-"Última solicitação: " +
-situacoes[solicitacao.status] +
-(solicitacao.observacao_admin
-? " | Observação: " + solicitacao.observacao_admin
-: "");
-
-if (solicitacao.status === "pendente") {
-elemento("area_notificacao").hidden = false;
-elemento("area_notificacao").style.display = "block";
-elemento("enviar_solicitacao").disabled = true;
-elemento("novas_especialidades").disabled = true;
-elemento("novas_habilitacoes").disabled = true;
-elemento("novos_servicos").disabled = true;
-
-elemento("novas_especialidades").value =
-solicitacao.especialidades.join(", ");
-
-elemento("novas_habilitacoes").value =
-solicitacao.habilitacoes.join(", ");
-
-elemento("novos_servicos").value =
-solicitacao.servicos_oferecidos.join(", ");
-}
 }
 
-} else {
-elemento("status").textContent =
-"Preencha seu cadastro profissional.";
-seletor.disabled=!categorias.length; elemento("salvar").disabled=!categorias.length; if(categorias.length===1) seletor.value=categorias[0].codigo; atualizarCategoria();
+el("area").hidden=false;
+
+}catch(error){
+
+el("area").hidden=false;
+el("status").textContent="Não foi possível carregar o perfil. Atualize a página.";
+
+el("formulario").querySelectorAll(
+"input,textarea,select,button"
+).forEach(c=>c.disabled=true);
+
+el("area_registros").hidden=true;
+el("area_regioes").hidden=true;
+el("area_solicitacao").hidden=true;
+
+console.error("Falha ao carregar perfil",error);
+
 }
 
 }
 
-elemento("formulario").addEventListener(
-"submit", async function(evento) {
-
-evento.preventDefault();
-
-if (!usuario || editandoSupervisor) return;
-if (!geoPronto || !geoMunicipios.includes(elemento("cidade").value) || geoExtras.some(n=>!geoMunicipios.includes(n))) { alert("Confira o estado e os municípios de atendimento antes de salvar."); return; }
-geoExtras=geoExtras.filter(n=>n!==elemento("cidade").value);renderExtras();
-if (perfilOriginal?.aprovado && !elemento("autorizacao_publicacao").checked && !confirm("Retirar a autorização suspenderá seu perfil. Deseja continuar?")) return;
-
-elemento("salvar").disabled = true;
-
-const perfil = {
-usuario_id: usuario.id
-};
-
-campos.forEach(id => {
-
-const campo = elemento(id);
-
-if (campo.type === "checkbox") {
-perfil[id] = campo.checked;
-} else if (listas.includes(id)) {
-perfil[id] = campo.value.split(",")
-.map(item => item.trim())
-.filter(Boolean);
-} else {
-perfil[id] = campo.value.trim();
-}
-
-});
-
-if(!perfilExistente){ const c=categorias.find(x=>x.codigo===elemento("categoria_atual").value); if(!c){alert("Selecione uma categoria ativa.");elemento("salvar").disabled=false;return;} perfil.categoria_codigo=c.codigo; if(c.exige_supervisao||c.codigo==="tecnico_enfermagem"){for(const id of supervisores) perfil[id]=elemento(id).value.trim(); perfil.supervisor_uf_coren=perfil.supervisor_uf_coren.toUpperCase(); if(supervisores.some(id=>!perfil[id])){alert("Preencha os dados de supervisão.");elemento("salvar").disabled=false;return;}} }
-perfil.uf_cro = perfil.uf_cro.toUpperCase();
-perfil.aprovado = false;
-perfil.status_aprovacao = "pendente";
-
-const { error } = perfilExistente
-? await clienteSupabase.rpc("editar_meu_perfil", {
-p_descricao: perfil.descricao,
-p_estado: perfil.estado,
-p_cidade: perfil.cidade,
-p_cidades_atendidas: perfil.cidades_atendidas,
-p_whatsapp: perfil.whatsapp,
-p_instagram: perfil.instagram,
-p_foto_url: fotoAtual,
-p_disponibilidade: perfil.disponibilidade,
-p_autorizacao_publicacao: perfil.autorizacao_publicacao
-})
-: await clienteSupabase
-.from("dentistas")
-.insert(perfil);
-
-if (error) {
-alert(error.code === "23505" ? "Já existe um cadastro com este registro profissional ou esta conta. Entre em contato com a administração." : "Não foi possível salvar: " + error.message);
-elemento("salvar").disabled = false;
-return;
-}
-
-if (perfilExistente) {
-alert("Perfil atualizado com sucesso!");
-} else {
-alert("Cadastro enviado com sucesso!");
-}
-
-location.reload();
-
-});
-async function notificarWhatsApp() {
-
-const { data: numero, error } =
-await clienteSupabase.rpc("obter_whatsapp_admin");
-
-if (error || !numero) {
-alert("Contato administrativo indisponível.");
-return;
-}
-
-const nome = elemento("nome").value;
-const cro = elemento("cro").value;
-const uf = elemento("uf_cro").value;
-
-const mensagem =
-"Olá! Enviei uma solicitação para análise no Odonto em Casa.\n\n" +
-"Nome: " + nome + "\n" +
-"Registro profissional: " + cro + " - " + uf + "\n\n" +
-"Aguardo a análise administrativa. Obrigado(a)!";
-
-const link = "https://wa.me/" + numero +
-"?text=" + encodeURIComponent(mensagem);
-
-window.open(link, "_blank", "noopener,noreferrer");
-}
-function modoSupervisor(ativo) {
- editandoSupervisor = ativo;
- for (const id of supervisores) elemento(id).disabled = !ativo;
- elemento("editar_supervisor").hidden = ativo;
- for (const id of ["salvar_supervisor","cancelar_supervisor"]) { elemento(id).hidden = !ativo; elemento(id).disabled = !ativo; }
- elemento("salvar").disabled = ativo;
-}
-elemento("editar_supervisor").addEventListener("click", () => modoSupervisor(true));
-elemento("cancelar_supervisor").addEventListener("click", () => {
- for (const id of supervisores) elemento(id).value = perfilOriginal[id] || "";
- modoSupervisor(false);
-});
-elemento("salvar_supervisor").addEventListener("click", async () => {
- if (!editandoSupervisor || perfilOriginal?.categoria_codigo !== "tecnico_enfermagem") return;
- const [nome,coren,uf,vinculo] = supervisores.map(id => elemento(id).value.trim());
- if (!nome || !coren || !vinculo || !/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(uf.toUpperCase())) { alert("Preencha os dados do supervisor e uma UF válida."); return; }
- if (!confirm("A alteração cancela a verificação anterior e suspende um perfil aprovado até nova análise. Continuar?")) return;
- const botao = elemento("salvar_supervisor"); botao.disabled = true; elemento("cancelar_supervisor").disabled = true;
- try {
- const {error} = await clienteSupabase.rpc("alterar_meu_supervisor", {p_nome:nome,p_coren:coren,p_uf:uf.toUpperCase(),p_vinculo:vinculo});
- if (error) { alert("Não foi possível alterar o supervisor: " + error.message); return; }
- alert("Dados enviados. A supervisão precisa de nova verificação administrativa."); location.reload();
- } catch { alert("Falha de conexão. Consulte o perfil antes de tentar novamente."); }
- finally { botao.disabled = false; elemento("cancelar_supervisor").disabled = false; }
-});
 iniciar();
-elemento("enviar_solicitacao").addEventListener(
-"click", async function () {
-
-if (!perfilExistente) return;
-
-const separar = (texto) =>
-texto.split(",")
-.map(item => item.trim())
-.filter(Boolean);
-
-const botao = elemento("enviar_solicitacao");
-
-botao.disabled = true;
-
-try {
-
-const { error } = await clienteSupabase.rpc(
-"solicitar_alteracao_perfil",
-{
-p_especialidades: separar(
-elemento("novas_especialidades").value
-),
-p_habilitacoes: separar(
-elemento("novas_habilitacoes").value
-),
-p_servicos_oferecidos: separar(
-elemento("novos_servicos").value
-)
-}
-);
-
-if (error) {
-alert(
-(error.code === "23505" || error.message === "Ja existe solicitacao pendente")
-? "Você já possui uma solicitação pendente."
-: "Não foi possível enviar a solicitação."
-);
-return;
-}
-
-alert("Solicitação enviada para análise!");
-location.reload();
-
-} finally {
-botao.disabled = false;
-}
-}
-);
 </script>
 
-<footer>Odonto em Casa · Saúde domiciliar</footer>
 </body>
 </html>
