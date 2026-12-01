@@ -52,8 +52,86 @@ function opcao(select,value,label){const o=document.createElement("option");o.va
 Object.entries(dias).forEach(([v,l])=>opcao(el("dia"),v,l));Object.entries(periodos).forEach(([v,l])=>opcao(el("periodo"),v,l));
 let buscaId=0, municipioId=0;
 function limparResultados(){buscaId++;el("resultados").replaceChildren();el("status").textContent="";el("buscar").disabled=false;}
-async function carregarEstados(){try{const r=await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome");if(!r.ok)throw Error();(await r.json()).forEach(u=>opcao(el("estado"),u.sigla,u.nome));}catch(e){el("status").textContent="Não foi possível carregar os estados. Recarregue a página.";}}
-el("estado").addEventListener("change",async()=>{limparResultados();const id=++municipioId;const uf=el("estado").value;el("cidade").replaceChildren();opcao(el("cidade"),"","Selecione o município");el("cidade").disabled=true;if(!uf)return;try{const r=await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados/"+encodeURIComponent(uf)+"/municipios?orderBy=nome");if(!r.ok)throw Error();const m=await r.json();if(id!==municipioId)return;m.forEach(c=>opcao(el("cidade"),c.nome,c.nome));el("cidade").disabled=false;}catch(e){if(id===municipioId)el("status").textContent="Não foi possível carregar os municípios. Selecione novamente o estado.";}});
+
+async function carregarEstados() {
+    const estados = {
+        AC: "Acre",
+        AL: "Alagoas",
+        AP: "Amapá",
+        AM: "Amazonas",
+        BA: "Bahia",
+        CE: "Ceará",
+        DF: "Distrito Federal",
+        ES: "Espírito Santo",
+        GO: "Goiás",
+        MA: "Maranhão",
+        MT: "Mato Grosso",
+        MS: "Mato Grosso do Sul",
+        MG: "Minas Gerais",
+        PA: "Pará",
+        PB: "Paraíba",
+        PR: "Paraná",
+        PE: "Pernambuco",
+        PI: "Piauí",
+        RJ: "Rio de Janeiro",
+        RN: "Rio Grande do Norte",
+        RS: "Rio Grande do Sul",
+        RO: "Rondônia",
+        RR: "Roraima",
+        SC: "Santa Catarina",
+        SP: "São Paulo",
+        SE: "Sergipe",
+        TO: "Tocantins"
+    };
+
+    Object.entries(estados)
+        .sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))
+        .forEach(([uf, nome]) => {
+            opcao(el("estado"), uf, nome);
+        });
+}
+
+el("estado").addEventListener("change", async () => {
+    limparResultados();
+
+    const id = ++municipioId;
+    const uf = el("estado").value;
+    const cidade = el("cidade");
+
+    cidade.replaceChildren();
+    opcao(cidade, "", "Selecione o município");
+    cidade.disabled = true;
+
+    if (!uf) return;
+
+    try {
+        const { data, error } = await clienteSupabase.rpc(
+            "listar_municipios_publicos",
+            { p_uf: uf }
+        );
+
+        if (id !== municipioId) return;
+        if (error) throw error;
+
+        for (const m of data) {
+            opcao(cidade, m.municipio, m.municipio);
+        }
+
+        cidade.disabled = !data.length;
+
+        if (!data.length) {
+            el("status").textContent =
+                "Nenhum município encontrado.";
+        }
+
+    } catch (e) {
+        if (id === municipioId) {
+            el("status").textContent =
+                "Não foi possível carregar os municípios. Selecione novamente o estado.";
+        }
+    }
+});
+
 el("filtros").addEventListener("input",e=>{if(e.target.id!=="estado")limparResultados();});
 el("limpar").onclick=()=>{el("filtros").reset();document.querySelector(".filtros-opcionais").open=false;if(el("categoria").options.length===2)el("categoria").selectedIndex=1;municipioId++;el("cidade").replaceChildren();opcao(el("cidade"),"","Selecione o município");el("cidade").disabled=true;limparResultados();};
 function criarCard(d){
