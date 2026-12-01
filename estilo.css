@@ -25,3 +25,28 @@ body.buscar main{max-width:850px}.busca-grid{display:grid;grid-template-columns:
 
 /* Pacote 8A */
 .municipio-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border-bottom:1px solid var(--line)}body.perfil .municipio-item button{width:auto;min-height:44px;background:var(--navy);padding:6px 12px}.filtros-opcionais{margin:18px 0;border:1px solid var(--line);border-radius:10px;padding:12px}.filtros-opcionais summary{cursor:pointer;font-weight:650;color:var(--navy)}.perfil fieldset{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px}.profissional{color:var(--ink)}
+/* Pacote 8I - Organizacao dos municipios */
+body.perfil .municipio-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 16px;
+    margin: 12px 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+
+body.perfil .municipio-item > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+body.perfil .municipio-item button {
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 16px;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
+}
