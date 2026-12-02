@@ -5,6 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meus atendimentos | Odonto em Casa</title>
 <link rel="stylesheet" href="estilo.css">
+
+<style>
+[hidden] {
+    display: none !important;
+}
+
+.foto-publicacao {
+    display: block;
+    width: 100%;
+    max-height: 380px;
+    object-fit: contain;
+    border-radius: 10px;
+    margin: 12px 0;
+}
+
+.publicacao {
+    margin-bottom: 20px;
+    overflow-wrap: anywhere;
+}
+
+.responsabilidade {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 15px 0;
+}
+
+.responsabilidade input {
+    width: auto;
+    margin-top: 4px;
+}
+
+.situacao-publicacao {
+    font-weight: bold;
+    margin: 10px 0;
+}
+</style>
 </head>
 
 <body class="atendimentos">
@@ -12,6 +49,7 @@
 <header>
 <h1>ODONTO EM CASA</h1>
 <p>Meus atendimentos</p>
+
 <nav aria-label="Navegação principal">
 <a href="painel.html">← Meu painel</a>
 <a href="buscar.html">Buscar profissionais</a>
@@ -22,47 +60,54 @@
 
 <h2>Meus atendimentos</h2>
 
-<p class="intro">
+<p>
 Apresente seu trabalho e compartilhe informações
 sobre os serviços que você realiza.
 </p>
 
 <div class="card">
+
 <h3 id="tituloFormulario">Nova publicação</h3>
 
 <form id="formulario">
 
 <label for="titulo">Título da publicação</label>
+
 <input id="titulo" type="text"
 maxlength="120" required>
 
 <label for="descricao">Descrição</label>
+
 <textarea id="descricao"
 maxlength="2000" rows="6" required></textarea>
 
 <p class="note">
-Não inclua nomes, imagens, prontuários ou
-informações que identifiquem pacientes.
+Não inclua nomes, imagens de pacientes,
+prontuários ou informações pessoais de terceiros.
 </p>
 
-<label>Fotografias</label>
-<button type="button" disabled>
-Adicionar fotografia — em breve
+<button type="submit">
+Salvar rascunho
 </button>
 
-<button type="submit" id="salvar">
-Salvar publicação
-</button>
-
-<button type="button" id="cancelar"
-class="secondary" hidden>
+<button type="button"
+id="cancelar"
+class="secondary"
+hidden>
 Cancelar edição
 </button>
 
 </form>
+
+<p>
+Após salvar o rascunho, você poderá adicionar
+uma fotografia à publicação.
+</p>
+
 </div>
 
-<p id="mensagem" role="status" aria-live="polite"></p>
+<p id="mensagem" role="status"
+aria-live="polite"></p>
 
 <hr>
 
@@ -72,7 +117,9 @@ Cancelar edição
 
 </main>
 
-<footer>Odonto em Casa · Saúde domiciliar</footer>
+<footer>
+Odonto em Casa · Saúde domiciliar
+</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -83,6 +130,12 @@ const clienteSupabase = window.supabase.createClient(
     "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu"
 );
 
+const bucket = "fotos-publicacoes";
+
+// Publicação definitiva permanece desativada
+// até a conclusão dos testes.
+const LIBERAR_PUBLICACAO = false;
+
 const formulario = document.getElementById("formulario");
 const titulo = document.getElementById("titulo");
 const descricao = document.getElementById("descricao");
@@ -90,8 +143,11 @@ const mensagem = document.getElementById("mensagem");
 const publicacoes = document.getElementById("publicacoes");
 const cancelar = document.getElementById("cancelar");
 
+let usuario = null;
 let publicacaoEditada = null;
 let ocupado = false;
+
+const urlsTemporarias = new Set();
 
 function informar(texto) {
     mensagem.textContent = texto;
@@ -107,59 +163,96 @@ function limparFormulario() {
 }
 
 function definirOcupado(valor) {
+
     ocupado = valor;
 
     document.querySelectorAll(
-        "#conteudo button:not([data-permanente])"
-    ).forEach(botao => {
+        "#conteudo button, #conteudo input, #conteudo textarea"
+    ).forEach(elemento => {
+
         if (valor) {
-            botao.dataset.estadoAnterior =
-                String(botao.disabled);
-            botao.disabled = true;
-        } else if (botao.dataset.estadoAnterior !== undefined) {
-            botao.disabled =
-                botao.dataset.estadoAnterior === "true";
-            delete botao.dataset.estadoAnterior;
+
+            elemento.dataset.estadoAnterior =
+                String(elemento.disabled);
+
+            elemento.disabled = true;
+
+        } else if (
+            elemento.dataset.estadoAnterior !== undefined
+        ) {
+
+            elemento.disabled =
+                elemento.dataset.estadoAnterior === "true";
+
+            delete elemento.dataset.estadoAnterior;
         }
+
     });
 }
 
-async function executar(funcao, parametros) {
+function mensagemErro(error) {
+
+    const texto = error?.message || "";
+
+    if (texto.includes("Profissional nao elegivel")) {
+        return "Seu cadastro ainda não está elegível para esta operação.";
+    }
+
+    if (texto.includes("Declaracao de responsabilidade")) {
+        return "Confirme a declaração de responsabilidade.";
+    }
+
+    if (texto.includes("Fotografia nao encontrada")) {
+        return "A fotografia não foi localizada.";
+    }
+
+    if (texto.includes("Publicacao indisponivel")) {
+        return "Esta publicação não está disponível para alteração.";
+    }
+
+    return "Não foi possível concluir a operação. Atualize a página e tente novamente.";
+}
+
+async function rpc(funcao, parametros = {}) {
+
+    const { data, error } =
+        await clienteSupabase.rpc(funcao, parametros);
+
+    if (error) throw error;
+
+    return data;
+}
+
+async function executar(acao) {
 
     if (ocupado) return false;
 
     definirOcupado(true);
 
     try {
-        const { error } = await clienteSupabase.rpc(
-            funcao, parametros
+
+        const aviso = await acao();
+
+        informar(
+            typeof aviso === "string"
+            ? aviso
+            : "Operação concluída com sucesso."
         );
 
-        if (error) {
-            if (error.message.includes("Profissional nao elegivel")) {
-                informar(
-                    "Seu cadastro ainda não está elegível para esta operação."
-                );
-            } else {
-                informar(
-                    "Não foi possível concluir a operação."
-                );
-            }
-
-            return false;
-        }
-
-        informar("Operação concluída com sucesso.");
         await carregarPublicacoes();
 
         return true;
 
-    } catch {
-        informar("Falha de conexão. Tente novamente.");
+    } catch (error) {
+
+        informar(mensagemErro(error));
+
         return false;
 
     } finally {
+
         definirOcupado(false);
+
     }
 }
 
@@ -170,113 +263,450 @@ function criarBotao(texto, acao, classe = "") {
     botao.type = "button";
     botao.textContent = texto;
     botao.className = classe;
-    botao.addEventListener("click", acao);
+
+    botao.addEventListener("click", () => {
+        if (!ocupado) acao();
+    });
 
     return botao;
 }
 
+async function converterFoto(arquivo) {
+
+    const formatos = [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    ];
+
+    if (!formatos.includes(arquivo.type)) {
+        throw new Error("Formato invalido");
+    }
+
+    if (arquivo.size > 15 * 1024 * 1024) {
+        throw new Error("Arquivo muito grande");
+    }
+
+    const imagem = await createImageBitmap(arquivo);
+
+    try {
+
+        const escala = Math.min(
+            1,
+            1600 / Math.max(
+                imagem.width,
+                imagem.height
+            )
+        );
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.max(
+            1,
+            Math.round(imagem.width * escala)
+        );
+
+        canvas.height = Math.max(
+            1,
+            Math.round(imagem.height * escala)
+        );
+
+        const contexto = canvas.getContext("2d");
+
+        if (!contexto) {
+            throw new Error("Conversao indisponivel");
+        }
+
+        contexto.drawImage(
+            imagem,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        const foto = await new Promise(resolve => {
+
+            canvas.toBlob(
+                resolve,
+                "image/webp",
+                0.80
+            );
+
+        });
+
+        if (
+            !foto ||
+            foto.type !== "image/webp" ||
+            foto.size > 5242880
+        ) {
+            throw new Error("Falha na conversao");
+        }
+
+        return foto;
+
+    } finally {
+
+        imagem.close();
+
+    }
+}
+
+async function enviarFoto(publicacao, arquivo) {
+
+    if (!arquivo || ocupado) return;
+
+    if (!confirm(
+        "Confirma que esta fotografia é de sua autoria " +
+        "ou possui autorização de uso e não apresenta pacientes?"
+    )) return;
+
+    await executar(async () => {
+
+        const permitido = await rpc(
+            "pode_enviar_foto_publicacao",
+            { p_publicacao_id: publicacao.id }
+        );
+
+        if (permitido !== true) {
+            throw new Error("Profissional nao elegivel");
+        }
+
+        const foto = await converterFoto(arquivo);
+
+        const caminho =
+            usuario.id + "/" +
+            publicacao.id + "/foto.webp";
+
+        const { error } = await clienteSupabase.storage
+            .from(bucket)
+            .upload(caminho, foto, {
+                contentType: "image/webp",
+                upsert: false
+            });
+
+        if (error) throw error;
+
+        try {
+
+            await rpc(
+                "vincular_minha_foto_publicacao",
+                {
+                    p_publicacao_id: publicacao.id,
+                    p_foto_path: caminho
+                }
+            );
+
+        } catch {
+
+            return "A fotografia foi enviada, mas não foi possível confirmar a vinculação. Atualize a página antes de tentar novamente.";
+
+        }
+
+        return "Fotografia adicionada com sucesso.";
+
+    });
+}
+
+async function removerFoto(publicacao) {
+
+    if (!confirm(
+        "Deseja remover a fotografia desta publicação?"
+    )) return;
+
+    await executar(async () => {
+
+        const caminho = await rpc(
+            "desvincular_minha_foto_publicacao",
+            { p_publicacao_id: publicacao.id }
+        );
+
+        const { error } = await clienteSupabase.storage
+            .from(bucket)
+            .remove([caminho]);
+
+        if (error) {
+
+            return "Fotografia desvinculada. A exclusão do arquivo não foi confirmada.";
+
+        }
+
+        return "Fotografia removida com sucesso.";
+
+    });
+}
+
+async function mostrarFoto(publicacao, destino) {
+
+    if (!publicacao.foto_path) return;
+
+    const { data, error } = await clienteSupabase.storage
+        .from(bucket)
+        .download(publicacao.foto_path);
+
+    if (!destino.isConnected) return;
+
+    if (error || !data) {
+
+        destino.textContent =
+            "Não foi possível carregar a fotografia.";
+
+        return;
+    }
+
+    const url = URL.createObjectURL(data);
+
+    urlsTemporarias.add(url);
+
+    const imagem = document.createElement("img");
+
+    imagem.className = "foto-publicacao";
+    imagem.alt = "Fotografia da publicação profissional";
+    imagem.src = url;
+
+    destino.replaceChildren(imagem);
+}
+
 async function carregarPublicacoes() {
+
+    urlsTemporarias.forEach(url => {
+        URL.revokeObjectURL(url);
+    });
+
+    urlsTemporarias.clear();
 
     publicacoes.replaceChildren();
 
-    const { data, error } = await clienteSupabase.rpc(
-        "listar_minhas_publicacoes"
-    );
+    const { data, error } =
+        await clienteSupabase.rpc(
+            "listar_minhas_publicacoes"
+        );
 
     if (error) {
+
         publicacoes.textContent =
             "Não foi possível carregar suas publicações.";
+
         return;
     }
 
     if (!data || data.length === 0) {
+
         publicacoes.textContent =
             "Você ainda não possui publicações.";
+
         return;
     }
 
     data.forEach(p => {
 
         const card = document.createElement("article");
-        card.className = "card";
+
+        card.className = "card publicacao";
 
         const nome = document.createElement("h3");
+
         nome.textContent = p.titulo;
 
         const texto = document.createElement("p");
+
         texto.textContent = p.descricao;
         texto.style.whiteSpace = "pre-wrap";
 
         const situacao = document.createElement("p");
 
-        situacao.textContent = p.publicado
-            ? "Publicação ativa"
-            : "Rascunho privado";
+        situacao.className = "situacao-publicacao";
 
-        const editar = criarBotao("Editar", () => {
+        situacao.textContent = p.visivel_publicamente
+            ? "Visível ao público"
+            : p.publicado
+                ? "Publicação temporariamente indisponível"
+                : "Rascunho privado";
 
-            if (ocupado) return;
+        card.append(nome, texto, situacao);
 
-            publicacaoEditada = p.id;
-            titulo.value = p.titulo;
-            descricao.value = p.descricao;
-            cancelar.hidden = false;
+        if (p.foto_path) {
 
-            document.getElementById("tituloFormulario")
-                .textContent = "Editar publicação";
+            const areaFoto = document.createElement("div");
 
-            titulo.focus();
-        }, "secondary");
+            card.append(areaFoto);
 
-        card.append(nome, texto, situacao, editar);
+            card.append(criarBotao(
+                "Remover fotografia",
+                () => removerFoto(p),
+                "secondary"
+            ));
+
+            publicacoes.append(card);
+
+            mostrarFoto(p, areaFoto).catch(() => {
+
+                areaFoto.textContent =
+                    "Fotografia indisponível.";
+
+            });
+
+        } else if (!p.publicado) {
+
+            const seletor = document.createElement("input");
+
+            seletor.type = "file";
+
+            seletor.accept =
+                "image/jpeg,image/png,image/webp";
+
+            seletor.hidden = true;
+
+            seletor.addEventListener("change", () => {
+
+                const arquivo = seletor.files[0];
+
+                seletor.value = "";
+
+                if (arquivo) enviarFoto(p, arquivo);
+
+            });
+
+            card.append(seletor);
+
+            card.append(criarBotao(
+                "Adicionar fotografia",
+                () => seletor.click()
+            ));
+
+        }
+
+        card.append(criarBotao(
+            "Editar publicação",
+            () => {
+
+                publicacaoEditada = p.id;
+
+                titulo.value = p.titulo;
+                descricao.value = p.descricao;
+
+                cancelar.hidden = false;
+
+                document.getElementById("tituloFormulario")
+                    .textContent = "Editar publicação";
+
+                titulo.focus();
+
+            },
+            "secondary"
+        ));
 
         if (p.publicado) {
 
             card.append(criarBotao(
                 "Desativar publicação",
-                () => executar(
+                () => executar(() => rpc(
                     "desativar_minha_publicacao",
                     { p_publicacao_id: p.id }
-                )
+                ))
             ));
 
         } else {
 
+            const declaracao =
+                document.createElement("label");
+
+            declaracao.className = "responsabilidade";
+
+            const confirmar =
+                document.createElement("input");
+
+            confirmar.type = "checkbox";
+
+            confirmar.disabled = !LIBERAR_PUBLICACAO;
+
+            const termo =
+                document.createElement("span");
+
+            termo.textContent =
+                "Declaro que sou responsável pelo conteúdo, " +
+                "possuo autorização de uso das imagens e " +
+                "respeito a privacidade e as normas profissionais.";
+
+            declaracao.append(confirmar, termo);
+
             const publicar = criarBotao(
-                "Publicar — em breve",
-                () => {}
+                LIBERAR_PUBLICACAO
+                    ? "Publicar"
+                    : "Publicar — em breve",
+                () => {
+
+                    if (!LIBERAR_PUBLICACAO) return;
+
+                    if (!confirmar.checked) {
+
+                        informar(
+                            "Confirme a declaração de responsabilidade."
+                        );
+
+                        return;
+                    }
+
+                    executar(() => rpc(
+                        "publicar_minha_publicacao",
+                        {
+                            p_publicacao_id: p.id,
+                            p_declaracao_responsabilidade: true
+                        }
+                    ));
+
+                }
             );
 
-            publicar.disabled = true;
-            publicar.dataset.permanente = "true";
+            publicar.disabled = !LIBERAR_PUBLICACAO;
 
-            card.append(publicar);
+            card.append(declaracao, publicar);
+
         }
 
-        card.append(criarBotao(
+        const excluir = criarBotao(
             "Excluir publicação",
             async () => {
 
-                if (ocupado) return;
-
-                if (!confirm("Deseja excluir esta publicação?")) {
-                    return;
-                }
+                if (!confirm(
+                    "Deseja excluir definitivamente esta publicação?"
+                )) return;
 
                 const sucesso = await executar(
-                    "excluir_minha_publicacao",
-                    { p_publicacao_id: p.id }
+                    () => rpc(
+                        "excluir_minha_publicacao",
+                        { p_publicacao_id: p.id }
+                    )
                 );
 
-                if (sucesso && publicacaoEditada === p.id) {
+                if (
+                    sucesso &&
+                    publicacaoEditada === p.id
+                ) {
                     limparFormulario();
                 }
 
             },
             "rejeitar"
-        ));
+        );
+
+        excluir.disabled = Boolean(p.foto_path);
+
+        card.append(excluir);
+
+        if (p.foto_path) {
+
+            const aviso = document.createElement("p");
+
+            aviso.textContent =
+                "Para excluir a publicação, remova primeiro a fotografia.";
+
+            card.append(aviso);
+
+        }
 
         publicacoes.append(card);
+
     });
 }
 
@@ -292,7 +722,9 @@ formulario.addEventListener("submit", async evento => {
     };
 
     if (!dados.p_titulo || !dados.p_descricao) {
+
         informar("Preencha o título e a descrição.");
+
         return;
     }
 
@@ -303,20 +735,31 @@ formulario.addEventListener("submit", async evento => {
         dados.p_publicacao_id = publicacaoEditada;
 
         sucesso = await executar(
-            "editar_minha_publicacao", dados
+            () => rpc(
+                "editar_minha_publicacao",
+                dados
+            )
         );
 
     } else {
 
         sucesso = await executar(
-            "criar_minha_publicacao", dados
+            () => rpc(
+                "criar_minha_publicacao",
+                dados
+            )
         );
+
     }
 
     if (sucesso) limparFormulario();
+
 });
 
-cancelar.addEventListener("click", limparFormulario);
+cancelar.addEventListener(
+    "click",
+    limparFormulario
+);
 
 async function iniciar() {
 
@@ -324,16 +767,27 @@ async function iniciar() {
         await clienteSupabase.auth.getUser();
 
     if (error || !data.user) {
+
         window.location.replace("index.html");
+
         return;
     }
+
+    usuario = data.user;
 
     document.getElementById("conteudo").hidden = false;
 
     await carregarPublicacoes();
+
 }
 
-iniciar();
+iniciar().catch(() => {
+
+    document.getElementById("conteudo").hidden = false;
+
+    informar("Não foi possível iniciar a página.");
+
+});
 
 </script>
 
