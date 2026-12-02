@@ -193,7 +193,12 @@ function definirOcupado(valor) {
 function mensagemErro(error) {
 
     const texto = error?.message || "";
-
+if (
+    texto.includes("fotografia pendente") ||
+    texto.includes("fotografia pendente de vinculacao")
+) {
+    return "Recupere ou remova a fotografia pendente antes de continuar.";
+}
     if (texto.includes("Profissional nao elegivel")) {
         return "Seu cadastro ainda não está elegível para esta operação.";
     }
@@ -407,7 +412,75 @@ async function enviarFoto(publicacao, arquivo) {
 
     });
 }
+async function verificarFotoPendente(publicacao, area) {
 
+    const caminho = await rpc(
+        "minha_foto_publicacao_pendente",
+        { p_publicacao_id: publicacao.id }
+    );
+
+    if (!area.isConnected) return;
+
+    if (!caminho) {
+
+        area.textContent = "";
+
+        return;
+    }
+
+    const aviso = document.createElement("p");
+
+    aviso.textContent =
+        "Existe uma fotografia pendente de vinculação.";
+
+    const recuperar = criarBotao(
+        "Recuperar fotografia",
+        () => executar(async () => {
+
+            await rpc(
+                "vincular_minha_foto_publicacao",
+                {
+                    p_publicacao_id: publicacao.id,
+                    p_foto_path: caminho
+                }
+            );
+
+            return "Fotografia recuperada com sucesso.";
+
+        })
+    );
+
+    const remover = criarBotao(
+        "Remover fotografia pendente",
+        () => {
+
+            if (!confirm(
+                "Deseja remover a fotografia pendente?"
+            )) return;
+
+            executar(async () => {
+
+                const { error } =
+                    await clienteSupabase.storage
+                        .from(bucket)
+                        .remove([caminho]);
+
+                if (error) throw error;
+
+                return "Solicitação de remoção concluída.";
+
+            });
+
+        },
+        "secondary"
+    );
+
+    area.replaceChildren(
+        aviso,
+        recuperar,
+        remover
+    );
+}
 async function removerFoto(publicacao) {
 
     if (!confirm(
@@ -547,7 +620,18 @@ async function carregarPublicacoes() {
             });
 
         } else if (!p.publicado) {
+const areaPendente = document.createElement("div");
 
+card.append(areaPendente);
+
+publicacoes.append(card);
+
+verificarFotoPendente(p, areaPendente).catch(() => {
+
+    areaPendente.textContent =
+        "Não foi possível verificar fotografias pendentes.";
+
+});
             const seletor = document.createElement("input");
 
             seletor.type = "file";
