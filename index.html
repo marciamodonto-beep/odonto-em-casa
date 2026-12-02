@@ -4,25 +4,35 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Odonto em Casa</title>
-
 <link rel="stylesheet" href="estilo.css">
 </head>
+
 <body class="index">
 
 <header>
 <h1>ODONTO EM CASA</h1>
 <p>Área do profissional</p>
-<nav aria-label="Navegação principal"><a href="https://odonto-em-casa-qx1rj6.webnode.page/">← Página inicial</a> <a href="buscar.html">Buscar profissionais</a></nav>
+<nav aria-label="Navegação principal">
+<a href="https://odonto-em-casa-qx1rj6.webnode.page/">← Página inicial</a>
+<a href="buscar.html">Buscar profissionais</a>
+</nav>
 </header>
 
 <main>
+
+<p id="mensagem" role="status" aria-live="polite"></p>
+
+<section id="acesso">
+
 <h2>Criar conta profissional</h2>
 
 <p>Cadastro disponível para categorias profissionais liberadas pela administração. Complete seu perfil profissional após entrar.</p>
+
 <label for="email">E-mail</label>
-<input id="email" type="email" placeholder="E-mail" required>
+<input id="email" type="email" placeholder="E-mail" autocomplete="email" required>
+
 <label for="senha">Senha</label>
-<input id="senha" type="password" placeholder="Senha" required>
+<input id="senha" type="password" placeholder="Mínimo de 8 caracteres" autocomplete="new-password" minlength="8" required>
 
 <button id="btnCadastro" type="button" onclick="cadastrarProfissional()">Criar minha conta</button>
 
@@ -31,11 +41,32 @@
 <h2>Já possui cadastro?</h2>
 
 <label for="loginEmail">E-mail de acesso</label>
-<input id="loginEmail" type="email" placeholder="Seu e-mail" required>
+<input id="loginEmail" type="email" placeholder="Seu e-mail" autocomplete="email" required>
+
 <label for="loginSenha">Senha de acesso</label>
-<input id="loginSenha" type="password" placeholder="Sua senha" required>
+<input id="loginSenha" type="password" placeholder="Sua senha" autocomplete="current-password" required>
 
 <button type="button" onclick="entrar()">Entrar</button>
+
+<button class="secondary" type="button" onclick="recuperarSenha()">Esqueci minha senha</button>
+
+<button class="secondary" type="button" onclick="reenviarConfirmacao()">Reenviar confirmação de e-mail</button>
+
+</section>
+
+<section id="recuperacao" hidden>
+
+<h2>Definir nova senha</h2>
+
+<label for="novaSenha">Nova senha</label>
+<input id="novaSenha" type="password" minlength="8" autocomplete="new-password">
+
+<label for="confirmarSenha">Confirme a nova senha</label>
+<input id="confirmarSenha" type="password" minlength="8" autocomplete="new-password">
+
+<button type="button" onclick="salvarNovaSenha()">Salvar nova senha</button>
+
+</section>
 
 <p class="note">Ambiente em configuração.</p>
 
@@ -44,62 +75,318 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
+
 const supabaseUrl = "https://sbubucjwxgtckdwedose.supabase.co";
 const supabaseKey = "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu";
 
 const clienteSupabase = window.supabase.createClient(
-supabaseUrl,
-supabaseKey
+    supabaseUrl,
+    supabaseKey
 );
 
-  async function cadastrarProfissional() {
-const email = document.getElementById("email").value.trim();
-const senha = document.getElementById("senha").value;
+const enderecoRetorno =
+    "https://marciamodonto-beep.github.io/odonto-em-casa/";
 
-if (!email || !senha) {
-alert("Preencha todos os campos.");
-return;
+const el = id => document.getElementById(id);
+
+let ocupado = false;
+let recuperando = false;
+
+function mensagem(texto) {
+    el("mensagem").textContent = texto;
 }
 
-    const { data, error } = await clienteSupabase.auth.signUp({
-email: email,
-password: senha,
-options: {
-emailRedirectTo: "https://marciamodonto-beep.github.io/odonto-em-casa/"
-}
-});
-
-if (error) {
-alert("Não foi possível criar a conta.");
-return;
+function bloquear(valor) {
+    ocupado = valor;
+    document.querySelectorAll("main button").forEach(
+        botao => botao.disabled = valor
+    );
 }
 
-alert("Verifique seu e-mail para confirmar o cadastro.");
+async function executar(acao) {
+    if (ocupado) return;
+
+    bloquear(true);
+
+    try {
+        await acao();
+    } catch (erro) {
+        mensagem("Não foi possível concluir a operação. Tente novamente.");
+    } finally {
+        bloquear(false);
+    }
 }
+
+function emailValido(campo) {
+    return campo.value.trim() && campo.checkValidity();
+}
+
+function emailDeAcesso() {
+    const campo = el("loginEmail").value.trim()
+        ? el("loginEmail")
+        : el("email");
+
+    if (!emailValido(campo)) {
+        mensagem("Informe um e-mail válido.");
+        campo.focus();
+        return null;
+    }
+
+    return campo.value.trim();
+}
+
+function tratarErro(error, textoPadrao) {
+
+    if (error.status === 429 ||
+        error.code === "over_email_send_rate_limit" ||
+        error.code === "over_request_rate_limit") {
+
+        mensagem("Limite temporário de solicitações atingido. Aguarde antes de tentar novamente.");
+        return;
+    }
+
+    if (error.code === "email_not_confirmed") {
+        mensagem("Confirme seu e-mail antes de entrar. Utilize a opção de reenviar confirmação, se necessário.");
+        return;
+    }
+
+    if (error.code === "weak_password") {
+        mensagem("Escolha uma senha mais forte.");
+        return;
+    }
+
+    mensagem(textoPadrao);
+}
+
+async function cadastrarProfissional() {
+
+    await executar(async () => {
+
+        const email = el("email").value.trim();
+        const senha = el("senha").value;
+
+        if (!emailValido(el("email"))) {
+            mensagem("Informe um e-mail válido.");
+            return;
+        }
+
+        if (senha.length < 8) {
+            mensagem("A senha deve possuir pelo menos 8 caracteres.");
+            return;
+        }
+
+        const { data, error } =
+            await clienteSupabase.auth.signUp({
+                email,
+                password: senha,
+                options: {
+                    emailRedirectTo: enderecoRetorno
+                }
+            });
+
+        if (error) {
+            tratarErro(error, "Não foi possível criar a conta. Se já possui cadastro, tente entrar ou recuperar sua senha.");
+            return;
+        }
+
+        el("senha").value = "";
+        el("loginEmail").value = email;
+
+        if (data.session) {
+            window.location.replace("painel.html");
+            return;
+        }
+
+        mensagem("Se o cadastro estiver pendente, verifique seu e-mail para confirmar. Caso já possua conta, entre ou recupere sua senha.");
+
+    });
+}
+
 async function entrar() {
-const email = document.getElementById("loginEmail").value.trim();
-const senha = document.getElementById("loginSenha").value;
 
-if (!email || !senha) {
-alert("Preencha o e-mail e a senha.");
-return;
+    await executar(async () => {
+
+        const email = el("loginEmail").value.trim();
+        const senha = el("loginSenha").value;
+
+        if (!emailValido(el("loginEmail")) || !senha) {
+            mensagem("Preencha corretamente o e-mail e a senha.");
+            return;
+        }
+
+        const { error } =
+            await clienteSupabase.auth.signInWithPassword({
+                email,
+                password: senha
+            });
+
+        if (error) {
+            tratarErro(error, "Não foi possível entrar. Confira seus dados ou utilize Esqueci minha senha.");
+            return;
+        }
+
+        window.location.replace("painel.html");
+
+    });
 }
 
-const { data, error } = await clienteSupabase.auth.signInWithPassword({
-email: email,
-password: senha
+async function recuperarSenha() {
+
+    await executar(async () => {
+
+        const email = emailDeAcesso();
+
+        if (!email) return;
+
+        const { error } =
+            await clienteSupabase.auth.resetPasswordForEmail(
+                email,
+                {
+                    redirectTo: enderecoRetorno
+                }
+            );
+
+        if (error) {
+            tratarErro(error, "Não foi possível solicitar a recuperação. Tente novamente mais tarde.");
+            return;
+        }
+
+        mensagem("Se existir uma conta associada ao e-mail, você receberá um link de recuperação. Verifique também a caixa de spam.");
+
+    });
+}
+
+async function reenviarConfirmacao() {
+
+    await executar(async () => {
+
+        const email = emailDeAcesso();
+
+        if (!email) return;
+
+        const { error } =
+            await clienteSupabase.auth.resend({
+                type: "signup",
+                email,
+                options: {
+                    emailRedirectTo: enderecoRetorno
+                }
+            });
+
+        if (error) {
+            tratarErro(error, "Não foi possível solicitar nova confirmação. Se já confirmou o e-mail, tente entrar ou recuperar sua senha.");
+            return;
+        }
+
+        mensagem("Se houver confirmação pendente, verifique seu e-mail e a caixa de spam.");
+
+    });
+}
+
+function mostrarRecuperacao() {
+
+    recuperando = true;
+
+    el("acesso").hidden = true;
+    el("recuperacao").hidden = false;
+
+    mensagem("Escolha uma nova senha para sua conta.");
+
+}
+
+async function salvarNovaSenha() {
+
+    await executar(async () => {
+
+        if (!recuperando) return;
+
+        const senha = el("novaSenha").value;
+        const confirmar = el("confirmarSenha").value;
+
+        if (senha.length < 8) {
+            mensagem("A senha deve possuir pelo menos 8 caracteres.");
+            return;
+        }
+
+        if (senha !== confirmar) {
+            mensagem("As senhas não coincidem.");
+            return;
+        }
+
+        const { data, error: erroUsuario } =
+            await clienteSupabase.auth.getUser();
+
+        if (erroUsuario || !data.user) {
+            mensagem("Sessão de recuperação inválida. Solicite um novo link.");
+            return;
+        }
+
+        const { error } =
+            await clienteSupabase.auth.updateUser({
+                password: senha
+            });
+
+        if (error) {
+            tratarErro(error, "Não foi possível atualizar a senha. Solicite um novo link, se necessário.");
+            return;
+        }
+
+        el("novaSenha").value = "";
+        el("confirmarSenha").value = "";
+
+        const { error: erroSaida } =
+            await clienteSupabase.auth.signOut({
+                scope: "local"
+            });
+
+        if (erroSaida) {
+            mensagem("Senha atualizada, mas não foi possível encerrar a sessão. Utilize a opção Sair no painel.");
+            return;
+        }
+
+        recuperando = false;
+
+        el("recuperacao").hidden = true;
+        el("acesso").hidden = false;
+        el("loginEmail").value = data.user.email || "";
+
+        mensagem("Senha atualizada com sucesso. Entre utilizando sua nova senha.");
+
+    });
+}
+
+clienteSupabase.auth.onAuthStateChange((evento) => {
+
+    if (evento === "PASSWORD_RECOVERY") {
+        mostrarRecuperacao();
+    }
+
 });
 
-if (error) {
-alert("Não foi possível entrar. Verifique seu e-mail e senha.");
-return;
+const parametros = new URLSearchParams(
+    window.location.hash.substring(1)
+);
+
+const parametrosBusca = new URLSearchParams(
+    window.location.search
+);
+
+if (parametros.has("error") ||
+    parametrosBusca.has("error")) {
+
+    mensagem("Link inválido, expirado ou já utilizado. Solicite uma nova confirmação ou recuperação de senha.");
+
+    window.history.replaceState(
+        null,
+        "",
+        window.location.pathname
+    );
+
 }
 
-window.location.href="painel.html";
-}
- </script>
+</script>
+
 <footer>Odonto em Casa · Saúde domiciliar</footer>
+
 </body>
 </html>
-
-
