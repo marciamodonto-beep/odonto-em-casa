@@ -225,14 +225,73 @@ el("limpar").onclick=()=>{el("filtros").reset();document.querySelector(".filtros
         descricao.style.whiteSpace = "pre-wrap";
 
         artigo.append(titulo, descricao);
+      artigo.append(
+    criarFotoPublica(
+        {
+            tipo:"publicacao",
+            id:p.publicacao_id
+        },
+        320,
+        260,
+        "Fotografia da publicação: "+p.titulo
+    )
+);
         secao.append(artigo);
 
     }
 
     area.replaceChildren(secao);
+} function criarFotoPublica(parametros, largura, altura, textoAlternativo){
+
+    const url = new URL(
+        "https://sbubucjwxgtckdwedose.supabase.co/functions/v1/fotografias-publicas"
+    );
+
+    url.search = new URLSearchParams(parametros).toString();
+
+    const imagem = document.createElement("img");
+
+    imagem.alt = textoAlternativo;
+    imagem.loading = "eager";
+    imagem.decoding = "async";
+
+    imagem.style.cssText = `
+        display:none;
+        width:${largura}px;
+        max-width:100%;
+        height:${altura}px;
+        object-fit:contain;
+        border-radius:12px;
+        margin:0 auto 12px;
+    `;
+
+    imagem.onload = ()=>{
+        imagem.style.display = "block";
+    };
+
+    imagem.onerror = ()=>{
+        imagem.remove();
+    };
+
+    imagem.src = url.toString();
+
+    return imagem;
 }
 function criarCard(d){
  const card=document.createElement("article");card.className="card profissional";
+  card.append(
+    criarFotoPublica(
+        {
+            tipo:"perfil",
+            categoria:d.categoria_codigo,
+            registro:d.registro_profissional,
+            uf:d.uf_registro_profissional
+        },
+        180,
+        220,
+        "Fotografia profissional de "+d.nome
+    )
+);
  const add=(tag,text,pai=card)=>{const e=document.createElement(tag);e.textContent=text;pai.append(e);return e;};
  add("h3",d.nome);add("p",d.profissao).className="note";add("p",d.conselho+": "+d.registro_profissional+" - "+d.uf_registro_profissional).className="note";if(d.exige_supervisao)add("p","Atuação sujeita à supervisão profissional.");
  const h=horarios(d);const situacao=d.indisponivel_temporariamente?"Temporariamente indisponível":h.length?"Horários cadastrados":d.atendimento_sob_consulta?"Atendimento sob consulta":"Horários não informados";
