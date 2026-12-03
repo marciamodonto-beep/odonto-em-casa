@@ -272,6 +272,38 @@ el("total").textContent = "";
 try {
 
 cadastros = await paginar("dentistas", "*");
+
+const regioesAdmin = [];
+const tamanhoRegioes = 200;
+
+for (let inicio = 0; ; inicio += tamanhoRegioes) {
+
+    const { data, error } = await clienteSupabase
+        .rpc("listar_regioes_atendimento_admin")
+        .order("regiao_id")
+        .range(inicio, inicio + tamanhoRegioes - 1);
+
+    if (error) throw error;
+
+    regioesAdmin.push(...data);
+
+    if (data.length < tamanhoRegioes) break;
+}
+
+const regioesPorProfissional = new Map();
+
+for (const r of regioesAdmin) {
+
+    if (!regioesPorProfissional.has(r.dentista_id)) {
+        regioesPorProfissional.set(r.dentista_id, []);
+    }
+
+    regioesPorProfissional.get(r.dentista_id).push(r);
+}
+
+for (const d of cadastros) {
+    d.regioes_admin = regioesPorProfissional.get(d.id) || [];
+}
 pronto = true;
 renderizar();
 
@@ -318,21 +350,33 @@ indicadores.append(box);
 
 }
 
-filtrados = cadastros.filter(d =>
-[
-["nome", "f_nome"],
-["cro", "f_cro"],
-["categoria_codigo", "f_categoria"],
-["estado", "f_estado"],
-["cidade", "f_cidade"]
-].every(([k,id]) =>
-normal(d[k]).includes(normal(el(id).value))
-)
-&& (
-!el("f_status").value
-|| d.status_aprovacao === el("f_status").value
-)
-);
+filtrados = cadastros.filter(d => {
+
+    const regioes = d.regioes_admin || [];
+
+    const estado = normal(el("f_estado").value);
+    const cidade = normal(el("f_cidade").value);
+
+    const correspondeRegiao =
+        (!estado && !cidade)
+        || regioes.some(r =>
+            normal(r.uf).includes(estado)
+            && normal(r.municipio).includes(cidade)
+        );
+
+    return [
+        ["nome", "f_nome"],
+        ["cro", "f_cro"],
+        ["categoria_codigo", "f_categoria"]
+    ].every(([k,id]) =>
+        normal(d[k]).includes(normal(el(id).value))
+    )
+    && correspondeRegiao
+    && (
+        !el("f_status").value
+        || d.status_aprovacao === el("f_status").value
+    );
+});
 
 el("total").textContent =
 "Cadastros encontrados: " + filtrados.length;
@@ -362,14 +406,51 @@ for (const [label,key] of [
 ["Habilitações","habilitacoes"],
 ["Serviços","servicos_oferecidos"],
 ["Descrição","descricao"],
-["Municípios informados no cadastro","cidades_atendidas"],
+
 ["WhatsApp","whatsapp"],
 ["Instagram","instagram"],
 ["Disponibilidade","disponibilidade"],
 ["Observação ao profissional","observacao_admin"]
 
 ]) campo(card,label,d[key]);
+const regioes = [...(d.regioes_admin || [])];
 
+regioes.sort((a,b) =>
+    Number(b.principal) - Number(a.principal)
+    || a.uf.localeCompare(b.uf)
+    || a.municipio.localeCompare(b.municipio,"pt-BR")
+);
+
+campo(card,"Total de municípios",regioes.length);
+
+if (!regioes.length) {
+
+    campo(card,"Municípios de atendimento",
+        "Nenhum município cadastrado");
+
+} else {
+
+    for (const r of regioes) {
+
+        campo(
+            card,
+            r.municipio + " - " + r.uf,
+            [
+                r.principal ? "Principal" : "Adicional",
+                r.ativo_profissional ? "Ativo" : "Desativado",
+                r.declaracao_regularidade
+                    ? "Regularidade declarada"
+                    : "Sem declaração de regularidade",
+                "Situação regional: " +
+                    (rotulos[r.status_verificacao]
+                    || r.status_verificacao),
+                r.visivel_publicamente
+                    ? "Visível na busca pública"
+                    : "Não visível na busca pública"
+            ].join(" | ")
+        );
+    }
+}
 campo(card,"Situação",
 rotulos[d.status_aprovacao] || d.status_aprovacao);
 
