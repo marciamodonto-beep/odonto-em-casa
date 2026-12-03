@@ -130,7 +130,58 @@ Autorizo a publicação das informações do meu perfil profissional após aprov
 <button id="salvar" type="submit">Enviar cadastro para análise</button>
 
 </form>
+<section id="area_foto_perfil" hidden>
 
+<h2>Fotografia do perfil profissional</h2>
+
+<p class="note">
+Utilize uma fotografia individual, adequada à apresentação
+profissional, sem pacientes ou terceiros.
+</p>
+
+<img
+    id="foto_perfil_preview"
+    alt="Fotografia do perfil profissional"
+    style="width:180px;height:180px;object-fit:contain;border-radius:12px;border:1px solid #ddd;"
+    hidden
+>
+
+<p id="situacao_foto_perfil" role="status">
+Nenhuma fotografia carregada.
+</p>
+
+<label for="arquivo_foto_perfil">
+Selecionar fotografia
+</label>
+
+<input
+    type="file"
+    id="arquivo_foto_perfil"
+    accept="image/jpeg,image/png,image/webp"
+>
+
+<p class="note">
+Formatos aceitos: JPEG, PNG e WebP.
+A fotografia será otimizada automaticamente antes do envio.
+</p>
+
+<div class="acoes-perfil">
+
+<button type="button" id="enviar_foto_perfil" disabled>
+Salvar fotografia
+</button>
+
+<button type="button" id="excluir_foto_perfil" hidden>
+Excluir fotografia
+</button>
+
+<button type="button" id="recuperar_foto_perfil" hidden>
+Recuperar fotografia
+</button>
+
+</div>
+
+</section>
 <section id="area_registros" hidden>
 <h2>Meus registros profissionais</h2>
 <p class="note">Cada registro será conferido individualmente. A aprovação em uma UF não substitui a aprovação nas demais.</p>
@@ -258,7 +309,81 @@ let registros = [];
 let regioes = [];
 let editandoSupervisor = false;
 let ocupado = false;
+let fotoPerfilBlob = null;
+let fotoPerfilPreviewURL = null;
 
+const bucketFotoPerfil = "fotos-dentistas";
+
+function caminhoFotoPerfil(){
+    return usuario.id + "/perfil.webp";
+}
+
+function limparPreviewFotoPerfil(){
+    if(fotoPerfilPreviewURL){
+        URL.revokeObjectURL(fotoPerfilPreviewURL);
+        fotoPerfilPreviewURL = null;
+    }
+
+    el("foto_perfil_preview").removeAttribute("src");
+    el("foto_perfil_preview").hidden = true;
+}
+
+function mostrarPreviewFotoPerfil(blob){
+    limparPreviewFotoPerfil();
+
+    fotoPerfilPreviewURL = URL.createObjectURL(blob);
+
+    el("foto_perfil_preview").src = fotoPerfilPreviewURL;
+    el("foto_perfil_preview").hidden = false;
+}
+
+async function otimizarFotoPerfil(arquivo){
+
+    if(!["image/jpeg","image/png","image/webp"].includes(arquivo.type)){
+        throw new Error("Formato de fotografia não permitido.");
+    }
+
+    if(arquivo.size > 15 * 1024 * 1024){
+        throw new Error("Selecione uma fotografia de até 15 MB.");
+    }
+
+    const imagem = await createImageBitmap(arquivo);
+
+    try{
+        const escala = Math.min(
+            1,
+            1000 / Math.max(imagem.width, imagem.height)
+        );
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.max(1, Math.round(imagem.width * escala));
+        canvas.height = Math.max(1, Math.round(imagem.height * escala));
+
+        const contexto = canvas.getContext("2d");
+
+        contexto.drawImage(
+            imagem, 0, 0, canvas.width, canvas.height
+        );
+
+        const blob = await new Promise(resolve =>
+            canvas.toBlob(resolve, "image/webp", 0.85)
+        );
+
+        if(!blob || blob.type !== "image/webp"){
+            throw new Error("Não foi possível converter a fotografia.");
+        }
+
+        if(blob.size > 5 * 1024 * 1024){
+            throw new Error("Fotografia acima do limite permitido.");
+        }
+
+        return blob;
+
+    }finally{
+        imagem.close();
+    }
+}
 const cacheMunicipios = new Map();
 const sequencias = new Map();
 
@@ -950,7 +1075,217 @@ window.open(
 "_blank","noopener,noreferrer"
 );
 });
+async function carregarFotoPerfil(){
 
+    if(!perfil || !usuario)return;
+
+    el("area_foto_perfil").hidden = false;
+
+    fotoPerfilBlob = null;
+
+    limparPreviewFotoPerfil();
+
+    el("arquivo_foto_perfil").value = "";
+    el("arquivo_foto_perfil").disabled = true;
+    el("enviar_foto_perfil").disabled = true;
+    el("excluir_foto_perfil").hidden = true;
+    el("recuperar_foto_perfil").hidden = true;
+
+    const situacao = el("situacao_foto_perfil");
+
+    situacao.textContent = "Consultando fotografia...";
+
+    try{
+
+        const armazenamento =
+            clienteSupabase.storage.from(bucketFotoPerfil);
+
+        const {data:arquivos,error} =
+            await armazenamento.list(usuario.id,{
+                search:"perfil.webp"
+            });
+
+        if(error)throw error;
+
+        const existe = (arquivos || []).some(
+            arquivo => arquivo.name === "perfil.webp"
+        );
+
+        if(!existe){
+
+            situacao.textContent = perfil.foto_url
+                ? "Fotografia vinculada, mas arquivo indisponível."
+                : "Nenhuma fotografia cadastrada.";
+
+            el("excluir_foto_perfil").hidden = !perfil.foto_url;
+            el("arquivo_foto_perfil").disabled = false;
+
+            return;
+        }
+
+        el("excluir_foto_perfil").hidden = false;
+
+        const vinculada =
+            perfil.foto_url === caminhoFotoPerfil();
+
+        el("recuperar_foto_perfil").hidden = vinculada;
+
+        const {data:blob,error:erroFoto} =
+            await armazenamento.download(caminhoFotoPerfil());
+
+        if(erroFoto)throw erroFoto;
+
+        mostrarPreviewFotoPerfil(blob);
+
+        situacao.textContent = vinculada
+            ? "Fotografia cadastrada."
+            : "Fotografia enviada, aguardando vinculação.";
+
+        el("arquivo_foto_perfil").disabled = false;
+
+    }catch(error){
+
+        situacao.textContent =
+            "Não foi possível consultar a fotografia. Atualize a página.";
+
+        console.error("Falha na consulta da fotografia",error);
+    }
+} el("arquivo_foto_perfil").onchange = async ()=>{
+
+    if(ocupado)return;
+
+    const campo = el("arquivo_foto_perfil");
+    const arquivo = campo.files[0];
+
+    fotoPerfilBlob = null;
+    el("enviar_foto_perfil").disabled = true;
+
+    if(!arquivo){
+        await carregarFotoPerfil();
+        return;
+    }
+
+    ocupado = true;
+    campo.disabled = true;
+
+    try{
+
+        el("situacao_foto_perfil").textContent =
+            "Preparando fotografia...";
+
+        fotoPerfilBlob = await otimizarFotoPerfil(arquivo);
+
+        mostrarPreviewFotoPerfil(fotoPerfilBlob);
+
+        el("situacao_foto_perfil").textContent =
+            "Fotografia preparada. Clique em Salvar fotografia.";
+
+        el("enviar_foto_perfil").disabled = false;
+
+    }catch(error){
+
+        await carregarFotoPerfil();
+        alert(erroMensagem(error));
+
+    }finally{
+
+        ocupado = false;
+        campo.disabled = false;
+    }
+};
+
+async function removerArquivoFotoPerfil(){
+
+    await rpc("desvincular_minha_foto_perfil");
+
+    perfil.foto_url = null;
+
+    const {error} = await clienteSupabase.storage
+        .from(bucketFotoPerfil)
+        .remove([caminhoFotoPerfil()]);
+
+    if(error)throw error;
+}
+
+el("enviar_foto_perfil").onclick = ()=>executar(
+    el("enviar_foto_perfil"), async()=>{
+
+        if(!perfil || !fotoPerfilBlob)return;
+
+        if(!confirm(
+            "Confirma o envio desta fotografia individual, sem pacientes ou terceiros? Uma fotografia anterior será substituída."
+        ))return;
+
+        const blob = fotoPerfilBlob;
+
+        el("arquivo_foto_perfil").disabled = true;
+
+        try{
+
+            await removerArquivoFotoPerfil();
+
+            const {error} = await clienteSupabase.storage
+                .from(bucketFotoPerfil)
+                .upload(caminhoFotoPerfil(),blob,{
+                    contentType:"image/webp",
+                    upsert:false
+                });
+
+            if(error)throw error;
+
+            perfil.foto_url = await rpc(
+                "vincular_minha_foto_perfil"
+            );
+
+            alert("Fotografia salva com sucesso.");
+
+        }finally{
+
+            location.reload();
+        }
+    }
+);
+
+el("recuperar_foto_perfil").onclick = ()=>executar(
+    el("recuperar_foto_perfil"), async()=>{
+
+        if(!perfil)return;
+
+        perfil.foto_url = await rpc(
+            "vincular_minha_foto_perfil"
+        );
+
+        alert("Fotografia recuperada com sucesso.");
+
+        location.reload();
+    }
+);
+
+el("excluir_foto_perfil").onclick = ()=>executar(
+    el("excluir_foto_perfil"), async()=>{
+
+        if(!perfil)return;
+
+        if(!confirm("Deseja excluir sua fotografia?"))return;
+
+        try{
+
+            await removerArquivoFotoPerfil();
+
+            alert("Fotografia excluída.");
+
+        }catch(error){
+
+            alert(
+                "Não foi possível concluir a exclusão. Consulte novamente a fotografia."
+            );
+
+        }finally{
+
+            location.reload();
+        }
+    }
+);
 async function iniciar(){
 
 try{
@@ -996,7 +1331,7 @@ perfil.categoria_codigo
 seletor.value=perfil.categoria_codigo;
 
 preencherPerfil();
-
+await carregarFotoPerfil();
 if(perfil.categoria_codigo==="odontologia"){
 
 el("area_registros").hidden=false;
