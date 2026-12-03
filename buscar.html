@@ -40,13 +40,61 @@ const lista = v => Array.isArray(v) ? v : [];
 const literalFiltro = v => JSON.stringify(String(v));
 const filtroMunicipio = cidade => `cidade.eq.${literalFiltro(cidade)},cidades_atendidas.cs.{${literalFiltro(cidade)}}`;
 const horarios = d => Object.keys(dias).flatMap(dia => Object.keys(periodos).filter(p => lista(d.horarios_atendimento?.[dia]).includes(p)).map(p => [dia,p]));
-function corresponde(d,f){
- if (![d.cidade,...lista(d.cidades_atendidas)].some(c => normalizar(c)===normalizar(f.cidade))) return false;
- if (![[d.especialidades,f.especialidade],[d.habilitacoes,f.habilitacao],[d.servicos_oferecidos,f.servico]].every(([val,t])=>!normalizar(t)||lista(val).some(v=>normalizar(v).includes(normalizar(t))))) return false;
- const h=horarios(d);
- if(f.disponivel && (d.indisponivel_temporariamente || (!h.length && !d.atendimento_sob_consulta))) return false;
- if((f.dia||f.periodo) && (d.indisponivel_temporariamente || !h.some(([dia,p])=>(!f.dia||dia===f.dia)&&(!f.periodo||p===f.periodo)))) return false;
- return true;
+function palavrasBusca(texto) {
+    return normalizar(texto)
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .split(/\s+/)
+        .filter(Boolean);
+}
+
+function correspondeTexto(valores, pesquisa) {
+
+    const termos = palavrasBusca(pesquisa);
+
+    if (!termos.length) return true;
+
+    return lista(valores).some(valor => {
+
+        const palavras = palavrasBusca(valor);
+
+        return termos.every(termo =>
+            palavras.some(palavra =>
+                palavra.includes(termo)
+            )
+        );
+    });
+}
+
+function corresponde(d,f) {
+
+    if (![d.cidade,...lista(d.cidades_atendidas)]
+        .some(c => normalizar(c) === normalizar(f.cidade))) {
+        return false;
+    }
+
+    if (!correspondeTexto(d.especialidades,f.especialidade)
+        || !correspondeTexto(d.habilitacoes,f.habilitacao)
+        || !correspondeTexto(d.servicos_oferecidos,f.servico)) {
+        return false;
+    }
+
+    const h = horarios(d);
+
+    if (f.disponivel &&
+        (d.indisponivel_temporariamente ||
+        (!h.length && !d.atendimento_sob_consulta))) {
+        return false;
+    }
+
+    if ((f.dia || f.periodo) &&
+        (d.indisponivel_temporariamente ||
+        !h.some(([dia,p]) =>
+            (!f.dia || dia === f.dia) &&
+            (!f.periodo || p === f.periodo)))) {
+        return false;
+    }
+
+    return true;
 }
 function opcao(select,value,label){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);}
 Object.entries(dias).forEach(([v,l])=>opcao(el("dia"),v,l));Object.entries(periodos).forEach(([v,l])=>opcao(el("periodo"),v,l));
