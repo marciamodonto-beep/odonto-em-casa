@@ -4,88 +4,117 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel do Profissional</title>
-
-
 <link rel="stylesheet" href="estilo.css">
 </head>
-
 <body class="painel">
-
 <header>
 <h1>ODONTO EM CASA</h1>
 <p>Área do profissional</p>
 <nav aria-label="Navegação principal"><a href="buscar.html">Buscar profissionais</a></nav>
 </header>
-
+<p id="mensagem" role="status" aria-live="polite"></p>
 <main id="painel" hidden>
-
 <h2>Bem-vindo ao seu painel!</h2>
-
 <p id="usuario"></p>
-
 <button onclick="location.href='perfil.html'">Meu perfil profissional</button>
-
 <button onclick="location.href='disponibilidade.html'">Minha disponibilidade</button>
-
 <button onclick="location.href='atendimentos.html'">Meus atendimentos</button>
 <button id="botaoAdmin" hidden style="display:none;" onclick="location.href='admin.html'">Painel administrativo</button>
-<button onclick="sair()">Sair da conta</button>
-
+<button id="botaoSair" onclick="sair()">Sair da conta</button>
 </main>
-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <script>
-
 const supabaseUrl = "https://sbubucjwxgtckdwedose.supabase.co";
-
 const supabaseKey = "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu";
-
-
-const clienteSupabase = window.supabase.createClient(
-supabaseUrl,
-supabaseKey
-);
-
+const clienteSupabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+const el = id => document.getElementById(id);
+let revisao = 0;
+let saindo = false;
+let usuarioAtual = null;
+function ocultarAdmin() {
+    el("botaoAdmin").hidden = true;
+    el("botaoAdmin").style.display = "none";
+}
+function ocultarPainel() {
+    el("painel").hidden = true;
+    el("usuario").textContent = "";
+    usuarioAtual = null;
+    ocultarAdmin();
+}
+function voltarAoLogin() {
+    revisao++;
+    ocultarPainel();
+    window.location.replace("index.html");
+}
 async function verificarLogin() {
-
-const { data, error } = await clienteSupabase.auth.getUser();
-
-if (error || !data.user) {
-window.location.replace("index.html");
-return;
+    if (saindo) return;
+    const atual = ++revisao;
+    ocultarAdmin();
+    try {
+        const { data, error } = await clienteSupabase.auth.getUser();
+        if (atual !== revisao || saindo) return;
+        if (error || !data?.user) {
+            voltarAoLogin();
+            return;
+        }
+        usuarioAtual = data.user.id;
+        el("usuario").textContent = data.user.email || "";
+        el("painel").hidden = false;
+        el("mensagem").textContent = "";
+        const permissaoAdmin = await clienteSupabase.rpc("eh_administrador");
+        if (atual !== revisao || saindo) return;
+        if (!permissaoAdmin.error && permissaoAdmin.data === true) {
+            el("botaoAdmin").hidden = false;
+            el("botaoAdmin").style.display = "block";
+        }
+    } catch (erro) {
+        if (atual !== revisao || saindo) return;
+        ocultarPainel();
+        el("mensagem").textContent = "Não foi possível verificar sua sessão. Atualize a página para tentar novamente.";
+    }
 }
-
-document.getElementById("usuario").textContent =
-data.user.email;
-
-document.getElementById("painel").hidden = false;
-
-  const permissaoAdmin = await clienteSupabase.rpc("eh_administrador");
-
-if (!permissaoAdmin.error && permissaoAdmin.data === true) {
-const botaoAdmin = document.getElementById("botaoAdmin");
-botaoAdmin.hidden = false;
-botaoAdmin.style.display = "block";
-}
-
-}
-
 async function sair() {
-const { error } = await clienteSupabase.auth.signOut();
-
-if (error) {
-alert("Não foi possível sair.");
-return;
+    if (saindo) return;
+    saindo = true;
+    revisao++;
+    el("botaoSair").disabled = true;
+    ocultarPainel();
+    try {
+        const { error } = await clienteSupabase.auth.signOut();
+        if (error) throw error;
+        voltarAoLogin();
+    } catch (erro) {
+        saindo = false;
+        el("botaoSair").disabled = false;
+        alert("Não foi possível sair. Tente novamente.");
+        await verificarLogin();
+    }
 }
-
-window.location.replace("index.html");
-}
-
+clienteSupabase.auth.onAuthStateChange((evento, sessao) => {
+    if (evento === "SIGNED_OUT") {
+        voltarAoLogin();
+        return;
+    }
+    if (saindo || evento === "INITIAL_SESSION") return;
+    if (evento === "SIGNED_IN" || evento === "TOKEN_REFRESHED" || evento === "USER_UPDATED") {
+        if (usuarioAtual && usuarioAtual !== sessao?.user?.id) {
+            revisao++;
+            ocultarPainel();
+        }
+        setTimeout(verificarLogin, 0);
+    }
+});
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") verificarLogin();
+});
+window.addEventListener("pageshow", evento => {
+    if (evento.persisted) verificarLogin();
+});
+setInterval(() => {
+    if (document.visibilityState === "visible") verificarLogin();
+}, 60000);
 verificarLogin();
-
 </script>
-
 <footer>Odonto em Casa · Saúde domiciliar</footer>
 </body>
 </html>
