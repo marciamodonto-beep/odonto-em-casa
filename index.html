@@ -79,6 +79,10 @@
 const supabaseUrl = "https://sbubucjwxgtckdwedose.supabase.co";
 const supabaseKey = "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu";
 
+const hashInicial = new URLSearchParams(window.location.hash.substring(1));
+const buscaInicial = new URLSearchParams(window.location.search);
+const linkInvalido = hashInicial.has("error") || buscaInicial.has("error");
+
 const clienteSupabase = window.supabase.createClient(
     supabaseUrl,
     supabaseKey
@@ -91,6 +95,9 @@ const el = id => document.getElementById(id);
 
 let ocupado = false;
 let recuperando = false;
+let usuarioRecuperacao = null;
+let senhaAtualizada = false;
+
 
 function mensagem(texto) {
     el("mensagem").textContent = texto;
@@ -185,7 +192,12 @@ async function cadastrarProfissional() {
             });
 
         if (error) {
-            tratarErro(error, "Não foi possível criar a conta. Se já possui cadastro, tente entrar ou recuperar sua senha.");
+            if (error.code === "weak_password") {
+                mensagem("Escolha uma senha mais forte.");
+            } else {
+                mensagem("Se o cadastro estiver pendente, verifique seu e-mail. Caso já possua conta, entre ou recupere sua senha.");
+            }
+            el("senha").value = "";
             return;
         }
 
@@ -221,10 +233,11 @@ async function entrar() {
             });
 
         if (error) {
-            tratarErro(error, "Não foi possível entrar. Confira seus dados ou utilize Esqueci minha senha.");
+            mensagem("Não foi possível entrar. Confira seus dados, confirme seu e-mail ou utilize Esqueci minha senha.");
             return;
         }
 
+        el("loginSenha").value = "";
         window.location.replace("painel.html");
 
     });
@@ -247,7 +260,7 @@ async function recuperarSenha() {
             );
 
         if (error) {
-            tratarErro(error, "Não foi possível solicitar a recuperação. Tente novamente mais tarde.");
+            mensagem("Se existir uma conta associada ao e-mail, você receberá um link de recuperação. Se não chegar, aguarde e tente novamente.");
             return;
         }
 
@@ -274,7 +287,7 @@ async function reenviarConfirmacao() {
             });
 
         if (error) {
-            tratarErro(error, "Não foi possível solicitar nova confirmação. Se já confirmou o e-mail, tente entrar ou recuperar sua senha.");
+            mensagem("Se houver confirmação pendente, verifique seu e-mail. Se não chegar, aguarde e tente novamente.");
             return;
         }
 
@@ -283,7 +296,12 @@ async function reenviarConfirmacao() {
     });
 }
 
-function mostrarRecuperacao() {
+function mostrarRecuperacao(session) {
+    if (linkInvalido || !session?.user?.id) return;
+    usuarioRecuperacao = session.user.id;
+    senhaAtualizada = false;
+    el("senha").value = "";
+    el("loginSenha").value = "";
 
     recuperando = true;
 
@@ -298,7 +316,11 @@ async function salvarNovaSenha() {
 
     await executar(async () => {
 
-        if (!recuperando) return;
+        if (!recuperando || !usuarioRecuperacao) return;
+        if (senhaAtualizada) {
+            await encerrarRecuperacao();
+            return;
+        }
 
         const senha = el("novaSenha").value;
         const confirmar = el("confirmarSenha").value;
@@ -316,7 +338,7 @@ async function salvarNovaSenha() {
         const { data, error: erroUsuario } =
             await clienteSupabase.auth.getUser();
 
-        if (erroUsuario || !data.user) {
+        if (erroUsuario || !data.user || data.user.id !== usuarioRecuperacao) {
             mensagem("Sessão de recuperação inválida. Solicite um novo link.");
             return;
         }
@@ -334,54 +356,46 @@ async function salvarNovaSenha() {
         el("novaSenha").value = "";
         el("confirmarSenha").value = "";
 
-        const { error: erroSaida } =
-            await clienteSupabase.auth.signOut({
-                scope: "local"
-            });
-
-        if (erroSaida) {
-            mensagem("Senha atualizada, mas não foi possível encerrar a sessão. Utilize a opção Sair no painel.");
-            return;
-        }
-
-        recuperando = false;
-
-        el("recuperacao").hidden = true;
-        el("acesso").hidden = false;
+        senhaAtualizada = true;
         el("loginEmail").value = data.user.email || "";
-
-        mensagem("Senha atualizada com sucesso. Entre utilizando sua nova senha.");
+        await encerrarRecuperacao();
 
     });
 }
 
-clienteSupabase.auth.onAuthStateChange((evento) => {
-
-    if (evento === "PASSWORD_RECOVERY") {
-        mostrarRecuperacao();
+async function encerrarRecuperacao() {
+    const { error } = await clienteSupabase.auth.signOut({ scope: "global" });
+    if (error) {
+        mensagem("Senha atualizada, mas não foi possível encerrar todas as sessões. Clique novamente em Salvar nova senha para tentar encerrar as sessões.");
+        return;
     }
+    limparRecuperacao();
+    mensagem("Senha atualizada com sucesso. Entre utilizando sua nova senha.");
+}
 
+function limparRecuperacao() {
+    recuperando = false;
+    usuarioRecuperacao = null;
+    senhaAtualizada = false;
+    el("novaSenha").value = "";
+    el("confirmarSenha").value = "";
+    el("recuperacao").hidden = true;
+    el("acesso").hidden = false;
+}
+
+clienteSupabase.auth.onAuthStateChange((evento, session) => {
+    if (evento === "PASSWORD_RECOVERY") {
+        mostrarRecuperacao(session);
+    } else if (recuperando && (evento === "SIGNED_OUT" ||
+        (session?.user?.id && session.user.id !== usuarioRecuperacao))) {
+        limparRecuperacao();
+        mensagem("Sessão de recuperação encerrada. Se necessário, solicite um novo link.");
+    }
 });
 
-const parametros = new URLSearchParams(
-    window.location.hash.substring(1)
-);
-
-const parametrosBusca = new URLSearchParams(
-    window.location.search
-);
-
-if (parametros.has("error") ||
-    parametrosBusca.has("error")) {
-
+if (linkInvalido) {
     mensagem("Link inválido, expirado ou já utilizado. Solicite uma nova confirmação ou recuperação de senha.");
-
-    window.history.replaceState(
-        null,
-        "",
-        window.location.pathname
-    );
-
+    window.history.replaceState(null, "", window.location.pathname);
 }
 
 </script>
