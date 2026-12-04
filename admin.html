@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -140,6 +139,44 @@ let ocupado = false;
 let operacaoAdministrativa = false;
 let consultaRegistros = 0;
 let consultaSolicitacoes = 0;
+let acessoEncerrado = false;
+let verificandoAcesso = null;
+let usuarioAdmin = null;
+
+function encerrarAcesso() {
+    acessoEncerrado = true;
+    pronto = false;
+    area.hidden = true;
+    cadastros = [];
+    filtrados = [];
+    area.replaceChildren();
+    location.replace("index.html");
+}
+
+async function conferirAcesso() {
+    if (acessoEncerrado) return false;
+    if (verificandoAcesso) return verificandoAcesso;
+    verificandoAcesso = (async () => {
+        try {
+            const { data, error } = await clienteSupabase.auth.getUser();
+            if (error || !data.user || data.user.id !== usuarioAdmin) {
+                encerrarAcesso();
+                return false;
+            }
+            const permissao = await clienteSupabase.rpc("eh_administrador");
+            if (permissao.error || permissao.data !== true) {
+                encerrarAcesso();
+                return false;
+            }
+            return !acessoEncerrado;
+        } catch (e) {
+            encerrarAcesso();
+            return false;
+        }
+    })();
+    try { return await verificandoAcesso; }
+    finally { verificandoAcesso = null; }
+}
 
 const normal = v => String(v ?? "")
 .normalize("NFD")
@@ -170,6 +207,15 @@ if (permissao.error || permissao.data !== true) {
 mensagem.textContent = "Acesso não autorizado.";
 return;
 }
+
+usuarioAdmin = data.user.id;
+clienteSupabase.auth.onAuthStateChange((evento, sessao) => {
+    if (evento === "SIGNED_OUT" || (sessao && sessao.user.id !== usuarioAdmin)) {
+        encerrarAcesso();
+    }
+});
+window.addEventListener("focus", () => { void conferirAcesso(); });
+setInterval(() => { void conferirAcesso(); }, 60000);
 
 mensagem.textContent = "Área administrativa";
 area.hidden = false;
@@ -259,6 +305,7 @@ await carregarSolicitacoes();
 
 async function carregar() {
 
+if (ocupado || !await conferirAcesso()) return;
 if (ocupado) return;
 
 ocupado = true;
@@ -271,7 +318,16 @@ el("total").textContent = "";
 
 try {
 
-cadastros = await paginar("dentistas", "*");
+cadastros = await paginar("dentistas", [
+    "id", "nome", "categoria_codigo", "cro", "uf_cro", "estado",
+    "cidade", "especialidades", "habilitacoes", "servicos_oferecidos",
+    "descricao", "whatsapp", "instagram", "disponibilidade",
+    "observacao_admin", "status_aprovacao", "data_ultima_analise",
+    "data_verificacao_cro", "autorizacao_publicacao", "declaracao_veracidade",
+    "supervisor_nome", "supervisor_coren", "supervisor_uf_coren",
+    "supervisor_vinculo", "supervisao_verificada", "data_verificacao_supervisao",
+    "foto_url", "criado_em"
+].join(","));
 
 const regioesAdmin = [];
 const tamanhoRegioes = 200;
@@ -321,7 +377,7 @@ ocupado = false;
 
 function renderizar() {
 
-if (!pronto) return;
+if (!pronto || acessoEncerrado) return;
 
 const indicadores = el("indicadores");
 indicadores.replaceChildren();
@@ -449,6 +505,20 @@ if (!regioes.length) {
                     : "Não visível na busca pública"
             ].join(" | ")
         );
+        const controles = document.createElement("div");
+        const podeAprovar = d.status_aprovacao === "aprovado"
+            && d.autorizacao_publicacao && d.declaracao_veracidade
+            && r.ativo_profissional && r.declaracao_regularidade;
+        if (podeAprovar && r.status_verificacao !== "aprovado") {
+            botao(controles, "Aprovar município", b => verificarRegiao(r, "aprovado", b));
+        }
+        if (r.status_verificacao !== "reprovado") {
+            botao(controles, "Reprovar município", b => verificarRegiao(r, "reprovado", b));
+        }
+        if (r.status_verificacao !== "suspenso") {
+            botao(controles, "Suspender município", b => verificarRegiao(r, "suspenso", b));
+        }
+        card.append(controles);
     }
 }
 campo(card,"Situação",
@@ -567,6 +637,7 @@ referencia: referencia.trim() || null
 
 async function executarDecisao(b,funcao,parametros) {
 
+if (operacaoAdministrativa || !await conferirAcesso()) return;
 if (operacaoAdministrativa) return;
 
 operacaoAdministrativa = true;
@@ -663,6 +734,8 @@ p_referencia_verificacao: verificacao.referencia
 
 async function historico(id,box) {
 
+if (!await conferirAcesso()) return;
+
 box.textContent = "Carregando...";
 
 try {
@@ -731,6 +804,8 @@ p_observacao: obs.trim()
 }
 
 async function carregarRegistros() {
+
+if (!await conferirAcesso()) return;
 
 const consulta = ++consultaRegistros;
 
@@ -871,6 +946,23 @@ box.textContent = "Erro: " + e.message;
 
 }
 
+async function verificarRegiao(r,status,b) {
+    if (operacaoAdministrativa || b.disabled) return;
+    const acao = {aprovado: "Aprovar", reprovado: "Reprovar", suspenso: "Suspender"}[status];
+    if (!confirm(acao + " município " + r.municipio + " - " + r.uf + "?")) return;
+    const obs = prompt("Observação administrativa (obrigatória para reprovação ou suspensão):");
+    if (obs === null) return;
+    if (status !== "aprovado" && !obs.trim()) {
+        alert("Informe a justificativa da decisão.");
+        return;
+    }
+    await executarDecisao(b, "verificar_regiao_atendimento", {
+        p_regiao_id: r.regiao_id,
+        p_status: status,
+        p_observacao: obs.trim() || null
+    });
+}
+
 async function verificarRegistro(r,status,b) {
 
 if (operacaoAdministrativa || b.disabled) return;
@@ -920,6 +1012,8 @@ p_referencia_verificacao: verificacao.referencia
 }
 
 async function historicoRegistro(id,box) {
+
+if (!await conferirAcesso()) return;
 
 box.textContent = "Carregando histórico...";
 
@@ -971,7 +1065,9 @@ box.textContent = "Erro: " + e.message;
 
 }
 
-function exportar() {
+async function exportar() {
+
+if (!await conferirAcesso()) return;
 
 if (
 !pronto
@@ -1046,6 +1142,8 @@ location.replace("index.html");
 }
 
 async function carregarSolicitacoes() {
+
+if (!await conferirAcesso()) return;
 
 const consulta = ++consultaSolicitacoes;
 
