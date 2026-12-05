@@ -14,6 +14,10 @@
 .situacao-aprovado{color:#176b39}
 .situacao-pendente{color:#855b00}
 .situacao-reprovado,.situacao-suspenso{color:#a32626}
+.documento-legal{margin:12px 0;padding:12px;border:1px solid #ddd;border-radius:8px;overflow-wrap:anywhere}
+.documento-legal summary{cursor:pointer;font-weight:bold}
+.documento-legal .conteudo-legal{white-space:pre-wrap;max-height:320px;overflow:auto;padding:8px 0}
+.documento-legal label{display:block;margin-top:12px}
 </style>
 </head>
 
@@ -33,6 +37,14 @@
 <h2>Cadastro profissional</h2>
 <p id="status" role="status"></p>
 <p id="observacao_cadastro" hidden></p>
+
+<section id="area_legal" aria-labelledby="titulo_legal">
+<h2 id="titulo_legal">Termos de Uso e Política de Privacidade</h2>
+<p id="situacao_legal" role="status" aria-live="polite">Consultando documentos legais...</p>
+<div id="documentos_legais"></div>
+<button type="button" id="registrar_aceites" hidden>Registrar confirmações</button>
+<button type="button" class="secondary" id="consultar_legais">Consultar documentos novamente</button>
+</section>
 
 <form id="formulario">
 
@@ -433,7 +445,105 @@ if(error)throw error;
 return data;
 }
 
+let pendenciasLegais = [];
+
+async function situacaoLegal(){
+    const dados = await rpc("consultar_minha_situacao_legal");
+    const situacao = Array.isArray(dados) ? dados[0] : dados;
+    if(typeof situacao?.obrigatorio !== "boolean" || typeof situacao?.regular !== "boolean")
+        throw new Error("Situação legal indisponível.");
+    return situacao;
+}
+
+async function carregarLegais(){
+    const area = el("documentos_legais");
+    const status = el("situacao_legal");
+    const botao = el("registrar_aceites");
+    pendenciasLegais = [];
+    area.replaceChildren();
+    botao.hidden = true;
+    status.textContent = "Consultando documentos legais...";
+    try{
+        const [situacao, docs, historico] = await Promise.all([
+            situacaoLegal(), rpc("listar_documentos_legais_vigentes"),
+            rpc("listar_meus_aceites_legais")
+        ]);
+        if(sessaoEncerrada || !usuario)return;
+        if(!Array.isArray(docs) || !Array.isArray(historico))throw new Error();
+        const tipos = {termos_uso:"Termos de Uso",politica_privacidade:"Política de Privacidade"};
+        for(const doc of docs){
+            if(!Object.hasOwn(tipos,doc.tipo) || !doc.documento_id || typeof doc.conteudo!=="string")throw new Error();
+            const item = document.createElement("div");
+            item.className = "documento-legal";
+            const detalhes = document.createElement("details");
+            const resumo = document.createElement("summary");
+            resumo.textContent = tipos[doc.tipo]+" — versão "+doc.versao;
+            const conteudo = document.createElement("div");
+            conteudo.className = "conteudo-legal";
+            conteudo.tabIndex = 0;
+            conteudo.textContent = doc.conteudo;
+            detalhes.append(resumo,conteudo);
+            item.append(detalhes);
+            const tipoManifestacao = doc.tipo === "termos_uso" ? "aceite" : "ciencia";
+            if(historico.some(a=>a.documento_id===doc.documento_id && a.tipo_manifestacao===tipoManifestacao)){
+                adicionarTexto(item,"Confirmação já registrada para esta versão.","situacao-aprovado");
+            }else{
+                const label = document.createElement("label");
+                const caixa = document.createElement("input");
+                caixa.type = "checkbox";
+                label.append(caixa,document.createTextNode(doc.tipo === "termos_uso" ? " Li e aceito os Termos de Uso." : " Li e estou ciente da Política de Privacidade."));
+                item.append(label);
+                pendenciasLegais.push({id:doc.documento_id,caixa});
+            }
+            area.append(item);
+        }
+        botao.hidden = !pendenciasLegais.length;
+        status.textContent = !docs.length
+            ? "Os documentos legais ainda não foram disponibilizados."+(situacao.obrigatorio ? " O novo cadastro está temporariamente indisponível." : " A obrigatoriedade ainda não está ativa.")
+            : situacao.regular ? "Suas confirmações dos documentos vigentes estão registradas."
+            : situacao.obrigatorio ? "Confirme os documentos vigentes antes de enviar um novo cadastro."
+            : "A obrigatoriedade ainda não está ativa. Você pode consultar os documentos disponíveis.";
+    }catch{
+        pendenciasLegais = [];
+        area.replaceChildren();
+        botao.hidden = true;
+        status.textContent = "Não foi possível consultar os documentos legais. Tente novamente.";
+    }
+}
+
+el("consultar_legais").onclick = ()=>executar(el("consultar_legais"),carregarLegais);
+el("registrar_aceites").onclick = ()=>executar(el("registrar_aceites"),async()=>{
+    const selecionados = pendenciasLegais.filter(p=>p.caixa.checked);
+    if(!selecionados.length){
+        el("situacao_legal").textContent = "Marque as confirmações desejadas antes de registrar.";
+        return;
+    }
+    const idUsuario = usuario?.id;
+    let falha = false;
+    try{
+        for(const p of selecionados){
+            const {data,error} = await clienteSupabase.auth.getUser();
+            if(error || sessaoEncerrada || data?.user?.id!==idUsuario){encerrarTela();return;}
+            await rpc("registrar_meu_aceite_legal",{p_documento_id:p.id,p_confirmacao:true});
+        }
+    }catch{falha = true;}
+    if(sessaoEncerrada)return;
+    await carregarLegais();
+    if(falha)el("situacao_legal").textContent = "Nem todas as confirmações puderam ser registradas. Confira os documentos atualizados e tente novamente.";
+});
+
+async function verificarAceitesCadastro(){
+    const situacao = await situacaoLegal();
+    if(situacao.obrigatorio && !situacao.regular){
+        await carregarLegais();
+        el("area_legal").scrollIntoView({block:"start"});
+        throw new Error("Confirme os documentos legais vigentes antes de enviar o cadastro.");
+    }
+}
+
 function erroMensagem(error){
+if(error?.message === "Aceites dos documentos legais obrigatorios" || error?.message === "Confirme os documentos legais vigentes antes de enviar o cadastro.")return "Confirme os documentos legais vigentes antes de enviar o cadastro.";
+if(error?.message === "Situação legal indisponível.")return "Não foi possível verificar os documentos legais. Tente novamente.";
 if(error?.code==="23505" ||
 error?.message==="Registro profissional ja cadastrado"){
 return "Já existe um cadastro com este registro profissional ou município.";
@@ -959,6 +1069,8 @@ throw new Error("Informe um registro profissional válido.");
 
 const exige=categoria.exige_supervisao===true;
 
+await verificarAceitesCadastro();
+if(sessaoEncerrada)return;
 await rpc("cadastrar_meu_perfil_integrado",{
 p_categoria_codigo:categoria.codigo,
 p_nome:valor("nome"),
@@ -1393,7 +1505,10 @@ atualizarCategoria();
 
 }
 
-if(!sessaoEncerrada)el("area").hidden=false;
+if(!sessaoEncerrada){
+    await carregarLegais();
+    if(!sessaoEncerrada)el("area").hidden=false;
+}
 
 }catch(error){
 
