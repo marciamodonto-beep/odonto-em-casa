@@ -28,6 +28,13 @@
 
 <p>Cadastro disponível para categorias profissionais liberadas pela administração. Complete seu perfil profissional após entrar.</p>
 
+<details id="documentosLegais">
+<summary>Termos de Uso e Política de Privacidade</summary>
+<p id="situacaoDocumentos" role="status" aria-live="polite">Carregando documentos...</p>
+<div id="listaDocumentos"></div>
+<button class="secondary" id="btnRecarregarDocumentos" type="button">Consultar documentos novamente</button>
+</details>
+
 <label for="email">E-mail</label>
 <input id="email" type="email" placeholder="E-mail" autocomplete="email" required>
 
@@ -397,6 +404,50 @@ if (linkInvalido) {
     mensagem("Link inválido, expirado ou já utilizado. Solicite uma nova confirmação ou recuperação de senha.");
     window.history.replaceState(null, "", window.location.pathname);
 }
+
+
+let carregandoDocumentos = false;
+
+async function carregarDocumentosLegais() {
+    if (carregandoDocumentos) return;
+    carregandoDocumentos = true;
+    const lista = el("listaDocumentos");
+    const status = el("situacaoDocumentos");
+    lista.replaceChildren();
+    status.textContent = "Carregando documentos...";
+    try {
+        const { data, error } = await clienteSupabase.rpc(
+            "listar_documentos_legais_vigentes"
+        );
+        if (error || !Array.isArray(data)) throw new Error("Consulta indisponível");
+        if (!data.length) {
+            status.textContent = "Os documentos legais ainda não foram disponibilizados nesta página.";
+            return;
+        }
+        for (const documento of data) {
+            const detalhe = document.createElement("details");
+            const titulo = document.createElement("summary");
+            titulo.textContent = documento.titulo + " — versão " + documento.versao;
+            const conteudo = document.createElement("div");
+            conteudo.style.whiteSpace = "pre-wrap";
+            conteudo.style.overflowWrap = "anywhere";
+            conteudo.textContent = documento.conteudo;
+            detalhe.append(titulo, conteudo);
+            lista.append(detalhe);
+        }
+        status.textContent = "Consulte os documentos vigentes abaixo. O registro dos aceites será realizado após a autenticação, quando disponível.";
+    } catch {
+        lista.replaceChildren();
+        status.textContent = "Não foi possível consultar os documentos. Tente novamente.";
+    } finally {
+        carregandoDocumentos = false;
+    }
+}
+
+el("documentosLegais").addEventListener("toggle", () => {
+    if (el("documentosLegais").open) carregarDocumentosLegais();
+});
+el("btnRecarregarDocumentos").addEventListener("click", carregarDocumentosLegais);
 
 </script>
 
