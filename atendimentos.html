@@ -56,6 +56,7 @@
 </nav>
 </header>
 
+<p id="estadoSessao" role="status" aria-live="polite">Verificando acesso...</p>
 <main id="conteudo" hidden>
 
 <h2>Meus atendimentos</h2>
@@ -132,8 +133,7 @@ const clienteSupabase = window.supabase.createClient(
 
 const bucket = "fotos-publicacoes";
 
-// Publicação definitiva permanece desativada
-// até a conclusão dos testes.
+// Interface habilitada; a autorização efetiva é verificada pelo Supabase.
 const LIBERAR_PUBLICACAO = true;
 
 const formulario = document.getElementById("formulario");
@@ -148,6 +148,49 @@ let publicacaoEditada = null;
 let ocupado = false;
 
 const urlsTemporarias = new Set();
+const conteudo = document.getElementById("conteudo");
+const estadoSessao = document.getElementById("estadoSessao");
+let encerrado = false;
+let verificacao = null;
+function liberarURLs() {
+    urlsTemporarias.forEach(url => URL.revokeObjectURL(url));
+    urlsTemporarias.clear();
+}
+function bloquearSessao() {
+    encerrado = true;
+    conteudo.hidden = true;
+    limparFormulario();
+    publicacoes.replaceChildren();
+    liberarURLs();
+    window.location.replace("index.html");
+}
+async function verificarSessao() {
+    if (encerrado || !usuario) return false;
+    if (!verificacao) verificacao = (async () => {
+        try {
+            const { data, error } = await clienteSupabase.auth.getUser();
+            if (error || data?.user?.id !== usuario.id) {
+                bloquearSessao();
+                return false;
+            }
+            return !encerrado;
+        } catch {
+            bloquearSessao();
+            return false;
+        }
+    })().finally(() => { verificacao = null; });
+    return verificacao;
+}
+clienteSupabase.auth.onAuthStateChange((evento, sessao) => {
+    if (evento === "SIGNED_OUT" || (usuario && sessao?.user?.id !== usuario.id)) bloquearSessao();
+});
+window.addEventListener("focus", () => { if (usuario) verificarSessao(); });
+window.addEventListener("pageshow", () => { if (usuario) verificarSessao(); });
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && usuario) verificarSessao();
+});
+setInterval(() => { if (!document.hidden && usuario) verificarSessao(); }, 60000);
+window.addEventListener("pagehide", evento => { if (!evento.persisted) liberarURLs(); });
 
 function informar(texto) {
     mensagem.textContent = texto;
@@ -193,6 +236,10 @@ function definirOcupado(valor) {
 function mensagemErro(error) {
 
     const texto = error?.message || "";
+    if (texto === "Formato invalido") return "Selecione uma imagem JPEG, PNG ou WebP.";
+    if (texto === "Arquivo muito grande") return "Selecione uma imagem de até 15 MB.";
+    if (["Falha na conversao", "Conversao indisponivel"].includes(texto)) return "Não foi possível converter a imagem para WebP.";
+    if (error?.code === "23514") return "Confira os limites do título e da descrição.";
 if (
     texto.includes("fotografia pendente") ||
     texto.includes("fotografia pendente de vinculacao")
@@ -236,7 +283,9 @@ async function executar(acao) {
 
     try {
 
+        if (!await verificarSessao()) return false;
         const aviso = await acao();
+        if (encerrado) return false;
 
         informar(
             typeof aviso === "string"
@@ -244,9 +293,10 @@ async function executar(acao) {
             : "Operação concluída com sucesso."
         );
 
-        await carregarPublicacoes();
-
-        return true;
+        try { await carregarPublicacoes(); } catch {
+            informar("Operação concluída. Não foi possível atualizar a lista; recarregue a página.");
+        }
+        return !encerrado;
 
     } catch (error) {
 
@@ -270,7 +320,7 @@ function criarBotao(texto, acao, classe = "") {
     botao.className = classe;
 
     botao.addEventListener("click", () => {
-        if (!ocupado) acao();
+        if (!ocupado && !encerrado) acao();
     });
 
     return botao;
@@ -363,7 +413,7 @@ async function enviarFoto(publicacao, arquivo) {
 
     if (!confirm(
         "Confirma que esta fotografia é de sua autoria " +
-        "ou possui autorização de uso e não apresenta pacientes?"
+        "ou possui autorização de uso e não apresenta pacientes nem dados pessoais de terceiros?"
     )) return;
 
     await executar(async () => {
@@ -378,6 +428,7 @@ async function enviarFoto(publicacao, arquivo) {
         }
 
         const foto = await converterFoto(arquivo);
+        if (!await verificarSessao()) throw new Error("Sessao indisponivel");
 
         const caminho =
             usuario.id + "/" +
@@ -419,7 +470,7 @@ async function verificarFotoPendente(publicacao, area) {
         { p_publicacao_id: publicacao.id }
     );
 
-    if (!area.isConnected) return;
+    if (encerrado || !area.isConnected) return;
 
     if (!caminho) {
 
@@ -484,7 +535,7 @@ async function verificarFotoPendente(publicacao, area) {
 async function removerFoto(publicacao) {
 
     if (!confirm(
-        "Deseja remover a fotografia desta publicação?"
+        "Deseja remover a fotografia? A publicação voltará a ser um rascunho privado."
     )) return;
 
     await executar(async () => {
@@ -517,7 +568,7 @@ async function mostrarFoto(publicacao, destino) {
         .from(bucket)
         .download(publicacao.foto_path);
 
-    if (!destino.isConnected) return;
+    if (encerrado || !destino.isConnected) return;
 
     if (error || !data) {
 
@@ -542,11 +593,8 @@ async function mostrarFoto(publicacao, destino) {
 
 async function carregarPublicacoes() {
 
-    urlsTemporarias.forEach(url => {
-        URL.revokeObjectURL(url);
-    });
-
-    urlsTemporarias.clear();
+    liberarURLs();
+    if (encerrado) return;
 
     publicacoes.replaceChildren();
 
@@ -555,12 +603,13 @@ async function carregarPublicacoes() {
             "listar_minhas_publicacoes"
         );
 
+    if (encerrado) return;
     if (error) {
 
         publicacoes.textContent =
             "Não foi possível carregar suas publicações.";
 
-        return;
+        throw error;
     }
 
     if (!data || data.length === 0) {
@@ -664,6 +713,7 @@ verificarFotoPendente(p, areaPendente).catch(() => {
             "Editar publicação",
             () => {
 
+                if (p.publicado && !confirm("Ao salvar a edição, a publicação voltará a ser um rascunho privado. Continuar?")) return;
                 publicacaoEditada = p.id;
 
                 titulo.value = p.titulo;
@@ -710,6 +760,7 @@ verificarFotoPendente(p, areaPendente).catch(() => {
             termo.textContent =
                 "Declaro que sou responsável pelo conteúdo, " +
                 "possuo autorização de uso das imagens e " +
+                "não incluo imagens de pacientes, prontuários ou dados pessoais de terceiros e " +
                 "respeito a privacidade e as normas profissionais.";
 
             declaracao.append(confirmar, termo);
@@ -858,18 +909,18 @@ async function iniciar() {
     }
 
     usuario = data.user;
-
-    document.getElementById("conteudo").hidden = false;
-
+    if (encerrado) return;
     await carregarPublicacoes();
+    if (!await verificarSessao()) return;
+    estadoSessao.hidden = true;
+    conteudo.hidden = false;
 
 }
 
 iniciar().catch(() => {
 
-    document.getElementById("conteudo").hidden = false;
-
-    informar("Não foi possível iniciar a página.");
+    conteudo.hidden = true;
+    estadoSessao.textContent = "Não foi possível iniciar a página. Atualize e tente novamente.";
 
 });
 
