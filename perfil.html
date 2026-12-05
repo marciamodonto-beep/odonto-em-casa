@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -98,7 +97,7 @@
 Declaro possuir ou providenciar a regularidade profissional necessária para os locais informados, comprometendo-me a não exercer atividades sem a autorização exigida.
 </label>
 
-<p class="note">A publicação de cada local dependerá da aprovação do perfil e do registro profissional correspondente à UF.</p>
+<p class="note">A publicação de cada local dependerá da aprovação administrativa do município, do perfil e do registro profissional correspondente à UF.</p>
 </fieldset>
 
 <label for="servicos_oferecidos">Serviços oferecidos</label>
@@ -125,6 +124,7 @@ Declaro que as informações profissionais fornecidas são verdadeiras.
 Autorizo a publicação das informações do meu perfil profissional após aprovação.
 </label>
 
+<p class="note">A busca pública poderá mostrar nome, registro profissional, qualificações, descrição, serviços, municípios aprovados, disponibilidade, WhatsApp e fotografia vinculada. Seu e-mail de acesso não integra a busca pública. Não inclua dados de pacientes nos campos livres.</p>
 <p class="note" id="aviso_publicacao" hidden>Retirar a autorização suspende um perfil aprovado. Uma nova publicação dependerá de nova aprovação administrativa.</p>
 
 <button id="salvar" type="submit">Enviar cadastro para análise</button>
@@ -203,7 +203,7 @@ Recuperar fotografia
 <section id="area_regioes" hidden>
 <h2>Meus municípios de atendimento</h2>
 
-<p class="note">Você pode administrar seus municípios sem solicitar uma nova aprovação administrativa para cada local. A publicação continua condicionada à regularidade e ao CRO aprovado na respectiva UF.</p>
+<p class="note">Você pode administrar seus municípios. Cada novo município aguarda aprovação administrativa. A publicação também depende da regularidade e do CRO aprovado na respectiva UF.</p>
 
 <div id="regioes_lista"></div>
 
@@ -311,6 +311,33 @@ let editandoSupervisor = false;
 let ocupado = false;
 let fotoPerfilBlob = null;
 let fotoPerfilPreviewURL = null;
+let sessaoEncerrada = false;
+let verificandoSessao = false;
+function encerrarTela(){
+    sessaoEncerrada = true;
+    el("area").hidden = true;
+    limparPreviewFotoPerfil();
+    fotoPerfilBlob = null;
+    usuario = null; perfil = null; registros = []; regioes = [];
+    el("formulario").reset();
+    location.replace("index.html");
+}
+async function verificarSessao(){
+    if(sessaoEncerrada || verificandoSessao || !usuario)return;
+    verificandoSessao = true;
+    try{
+        const {data,error}=await clienteSupabase.auth.getUser();
+        if(error || data?.user?.id!==usuario?.id)encerrarTela();
+    }catch{encerrarTela();}
+    finally{verificandoSessao=false;}
+}
+clienteSupabase.auth.onAuthStateChange((evento,sessao)=>{
+    if(evento==="SIGNED_OUT" || (usuario && sessao?.user?.id && sessao.user.id!==usuario.id))encerrarTela();
+});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)verificarSessao();});
+window.addEventListener("pageshow",verificarSessao);
+setInterval(()=>{if(!document.hidden)verificarSessao();},60000);
+
 
 const bucketFotoPerfil = "fotos-dentistas";
 
@@ -411,15 +438,17 @@ if(error?.code==="23505" ||
 error?.message==="Registro profissional ja cadastrado"){
 return "Já existe um cadastro com este registro profissional ou município.";
 }
-return error?.message || "Falha de conexão. Tente novamente.";
+if(["Formato de fotografia não permitido.", "Selecione uma fotografia de até 15 MB.", "Não foi possível converter a fotografia.", "Fotografia acima do limite permitido.", "Municípios indisponíveis.", "Perfil não elegível para novos registros.", "Informe um número de CRO e uma UF válidos.", "Perfil não elegível para novos municípios.", "Selecione um município.", "Confirme a declaração de regularidade.", "Selecione o município principal.", "Confirme a declaração de regularidade.", "Selecione uma categoria ativa.", "Informe um registro profissional válido.", "Preencha todos os dados do supervisor.", "Contato administrativo indisponível."].includes(error?.message)) return error.message;
+return "Não foi possível concluir a operação. Confira os dados e tente novamente.";
 }
 
 async function executar(botao,acao){
-if(ocupado)return;
+if(ocupado||sessaoEncerrada)return;
 ocupado=true;
 botao.disabled=true;
 try{
-await acao();
+await verificarSessao();
+if(!sessaoEncerrada)await acao();
 }catch(error){
 alert(erroMensagem(error));
 }finally{
@@ -737,6 +766,7 @@ c.status_verificacao==="aprovado"
 );
 
 const regiaoPermitida=["pendente","aprovado"].includes(r.status_verificacao);
+ adicionarTexto(linha,"Verificação administrativa: "+(situacoes[r.status_verificacao]||"Não confirmada"));
 
 const elegivelPublicacao=
 perfil.aprovado===true &&
@@ -747,13 +777,13 @@ perfil.declaracao_veracidade===true &&
 categorias.some(c=>c.codigo===perfil.categoria_codigo) &&
 r.ativo_profissional &&
 r.declaracao_regularidade &&
-regiaoPermitida &&
+r.status_verificacao==="aprovado" &&
 croAprovado;
 
 adicionarTexto(linha,
 elegivelPublicacao
 ?"Requisitos cadastrais de publicação atendidos"
-:"Publicação não habilitada",
+:!r.ativo_profissional?"Município desativado":r.status_verificacao==="pendente"?"Aguardando aprovação administrativa":r.status_verificacao==="suspenso"?"Publicação suspensa":"Publicação não habilitada",
 elegivelPublicacao?"situacao-aprovado":"situacao-pendente");
 
 if(!croAprovado){
@@ -968,7 +998,7 @@ el("novos_servicos").value=(perfil.servicos_oferecidos||[]).join(", ");
 
 const {data,error}=await clienteSupabase
 .from("solicitacoes_alteracao")
-.select("*")
+.select("status,observacao_admin,especialidades,habilitacoes,servicos_oferecidos")
 .eq("dentista_id",perfil.id)
 .order("criado_em",{ascending:false})
 .limit(1)
@@ -1239,6 +1269,8 @@ el("enviar_foto_perfil").onclick = ()=>executar(
 
             alert("Fotografia salva com sucesso.");
 
+        }catch(error){
+            alert("Não foi possível concluir a substituição. A fotografia anterior pode ter sido removida. Confira a situação e, se disponível, utilize Recuperar fotografia.");
         }finally{
 
             location.reload();
@@ -1301,7 +1333,7 @@ usuario=data.user;
 
 const resultado=await clienteSupabase
 .from("dentistas")
-.select("*")
+.select("id,nome,cro,uf_cro,categoria_codigo,especialidades,habilitacoes,descricao,servicos_oferecidos,disponibilidade,whatsapp,instagram,declaracao_veracidade,autorizacao_publicacao,estado,cidade,cidades_atendidas,foto_url,aprovado,status_aprovacao,data_verificacao_cro,observacao_admin,supervisor_nome,supervisor_coren,supervisor_uf_coren,supervisor_vinculo,supervisao_verificada")
 .eq("usuario_id",usuario.id)
 .maybeSingle();
 
@@ -1361,20 +1393,17 @@ atualizarCategoria();
 
 }
 
-el("area").hidden=false;
+if(!sessaoEncerrada)el("area").hidden=false;
 
 }catch(error){
 
-el("area").hidden=false;
-el("status").textContent="Não foi possível carregar o perfil. Atualize a página.";
-
-el("formulario").querySelectorAll(
-"input,textarea,select,button"
-).forEach(c=>c.disabled=true);
-
-el("area_registros").hidden=true;
-el("area_regioes").hidden=true;
-el("area_solicitacao").hidden=true;
+if(sessaoEncerrada)return;
+const area=el("area");
+area.replaceChildren();
+adicionarTexto(area,"Não foi possível carregar o perfil. Atualize a página.");
+const voltar=document.createElement("a");
+voltar.href="painel.html"; voltar.textContent="Voltar ao painel"; area.append(voltar);
+area.hidden=false;
 
 console.error("Falha ao carregar perfil",error);
 
