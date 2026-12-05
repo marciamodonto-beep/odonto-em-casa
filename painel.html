@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel do Profissional</title>
 <link rel="stylesheet" href="estilo.css">
+<style>
+[hidden]{display:none!important}
+#areaLegal{margin:16px 0;padding:14px;border:1px solid #ccc;border-radius:8px;overflow-wrap:anywhere}
+#areaLegal h3{margin-top:0}
+</style>
 </head>
 <body class="painel">
 <header>
@@ -16,6 +21,12 @@
 <main id="painel" hidden>
 <h2>Bem-vindo ao seu painel!</h2>
 <p id="usuario"></p>
+<section id="areaLegal" aria-labelledby="tituloLegal" hidden>
+<h3 id="tituloLegal">Termos de Uso e Política de Privacidade</h3>
+<p id="situacaoLegal" role="status" aria-live="polite"></p>
+<button type="button" id="botaoLegal" onclick="location.href='perfil.html#area_legal'" hidden>Consultar documentos legais</button>
+<button type="button" id="repetirLegal" onclick="verificarLogin()" hidden>Consultar situação novamente</button>
+</section>
 <button onclick="location.href='perfil.html'">Meu perfil profissional</button>
 <button onclick="location.href='disponibilidade.html'">Minha disponibilidade</button>
 <button onclick="location.href='atendimentos.html'">Meus atendimentos</button>
@@ -35,21 +46,68 @@ function ocultarAdmin() {
     el("botaoAdmin").hidden = true;
     el("botaoAdmin").style.display = "none";
 }
+function limparLegal() {
+    el("areaLegal").hidden = true;
+    el("situacaoLegal").textContent = "";
+    el("botaoLegal").hidden = true;
+    el("repetirLegal").hidden = true;
+}
 function ocultarPainel() {
     el("painel").hidden = true;
     el("usuario").textContent = "";
     usuarioAtual = null;
     ocultarAdmin();
+    limparLegal();
 }
 function voltarAoLogin() {
     revisao++;
     ocultarPainel();
     window.location.replace("index.html");
 }
+async function consultarLegal(atual, idUsuario) {
+    const vigente = () => atual === revisao && !saindo && usuarioAtual === idUsuario;
+    if (!vigente()) return;
+    el("areaLegal").hidden = false;
+    el("situacaoLegal").textContent = "Consultando situação dos documentos legais...";
+    el("botaoLegal").hidden = true;
+    el("repetirLegal").hidden = true;
+    try {
+        const [situacao, documentos] = await Promise.all([
+            clienteSupabase.rpc("consultar_minha_situacao_legal"),
+            clienteSupabase.rpc("listar_documentos_legais_vigentes")
+        ]);
+        if (!vigente()) return;
+        if (situacao.error || documentos.error) throw new Error("Consulta indisponível");
+        const s = Array.isArray(situacao.data) ? situacao.data[0] : situacao.data;
+        const docs = documentos.data;
+        if (typeof s?.obrigatorio !== "boolean" || typeof s?.regular !== "boolean" || !Array.isArray(docs)) throw new Error("Resposta inválida");
+        const completos = ["termos_uso", "politica_privacidade"].every(tipo => docs.some(d => d.tipo === tipo));
+        let texto;
+        let rotulo = "Consultar documentos legais";
+        if (!completos) {
+            texto = s.obrigatorio ? "Os documentos legais necessários estão indisponíveis. Novos cadastros estão temporariamente bloqueados." : "Os documentos legais ainda não foram disponibilizados integralmente. A obrigatoriedade ainda não está ativa.";
+        } else if (s.regular) {
+            texto = "Suas confirmações dos documentos legais vigentes estão registradas.";
+        } else if (s.obrigatorio) {
+            texto = "Você possui confirmações pendentes dos documentos legais vigentes. Regularize seus aceites no perfil profissional.";
+            rotulo = "Regularizar aceites";
+        } else {
+            texto = "Há documentos legais disponíveis para confirmação. A obrigatoriedade ainda não está ativa.";
+        }
+        el("situacaoLegal").textContent = texto;
+        el("botaoLegal").textContent = rotulo;
+        el("botaoLegal").hidden = false;
+    } catch (erro) {
+        if (!vigente()) return;
+        el("situacaoLegal").textContent = "Não foi possível consultar sua situação legal. Tente novamente.";
+        el("repetirLegal").hidden = false;
+    }
+}
 async function verificarLogin() {
     if (saindo) return;
     const atual = ++revisao;
     ocultarAdmin();
+    limparLegal();
     try {
         const { data, error } = await clienteSupabase.auth.getUser();
         if (atual !== revisao || saindo) return;
@@ -61,14 +119,17 @@ async function verificarLogin() {
         el("usuario").textContent = data.user.email || "";
         el("painel").hidden = false;
         el("mensagem").textContent = "";
+        const consultaLegal = consultarLegal(atual, usuarioAtual);
         const permissaoAdmin = await clienteSupabase.rpc("eh_administrador");
         if (atual !== revisao || saindo) return;
         if (!permissaoAdmin.error && permissaoAdmin.data === true) {
             el("botaoAdmin").hidden = false;
             el("botaoAdmin").style.display = "block";
         }
+        await consultaLegal;
     } catch (erro) {
         if (atual !== revisao || saindo) return;
+        revisao++;
         ocultarPainel();
         el("mensagem").textContent = "Não foi possível verificar sua sessão. Atualize a página para tentar novamente.";
     }
