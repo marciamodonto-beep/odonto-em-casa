@@ -46,7 +46,7 @@
 <button type="button" class="secondary" id="consultar_legais">Consultar documentos novamente</button>
 </section>
 
-<form id="formulario">
+<form id="formulario" novalidate>
 
 <label for="categoria_atual">Categoria profissional</label>
 <select id="categoria_atual" required></select>
@@ -1034,6 +1034,15 @@ executar(el("salvar"),async()=>{
 
 if(!usuario||editandoSupervisor)return;
 
+// Verificar os documentos antes das validacoes do novo cadastro.
+if(!perfil){
+    await verificarAceitesCadastro();
+    if(sessaoEncerrada)return;
+}
+
+// Preservar todas as validacoes nativas, inclusive campos obrigatorios.
+if(!el("formulario").reportValidity())return;
+
 if(perfil){
 
 const autorizacao=el("autorizacao_publicacao").checked;
@@ -1069,7 +1078,6 @@ throw new Error("Informe um registro profissional válido.");
 
 const exige=categoria.exige_supervisao===true;
 
-await verificarAceitesCadastro();
 if(sessaoEncerrada)return;
 await rpc("cadastrar_meu_perfil_integrado",{
 p_categoria_codigo:categoria.codigo,
