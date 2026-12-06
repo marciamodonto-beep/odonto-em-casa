@@ -39,7 +39,7 @@
 <input id="email" type="email" placeholder="E-mail" autocomplete="email" required>
 
 <label for="senha">Senha</label>
-<input id="senha" type="password" placeholder="Mínimo de 8 caracteres" autocomplete="new-password" minlength="8" required>
+<input id="senha" type="password" placeholder="Mínimo de 15 caracteres" autocomplete="new-password" minlength="15" required>
 
 <button id="btnCadastro" type="button" onclick="cadastrarProfissional()">Criar minha conta</button>
 
@@ -66,10 +66,10 @@
 <h2>Definir nova senha</h2>
 
 <label for="novaSenha">Nova senha</label>
-<input id="novaSenha" type="password" minlength="8" autocomplete="new-password">
+<input id="novaSenha" type="password" placeholder="Mínimo de 15 caracteres" minlength="15" autocomplete="new-password">
 
 <label for="confirmarSenha">Confirme a nova senha</label>
-<input id="confirmarSenha" type="password" minlength="8" autocomplete="new-password">
+<input id="confirmarSenha" type="password" minlength="15" autocomplete="new-password">
 
 <button type="button" onclick="salvarNovaSenha()">Salvar nova senha</button>
 
@@ -165,7 +165,7 @@ function tratarErro(error, textoPadrao) {
     }
 
     if (error.code === "weak_password") {
-        mensagem("Escolha uma senha mais forte.");
+        mensagem("Escolha uma senha mais forte, com pelo menos 15 caracteres.");
         return;
     }
 
@@ -184,8 +184,8 @@ async function cadastrarProfissional() {
             return;
         }
 
-        if (senha.length < 8) {
-            mensagem("A senha deve possuir pelo menos 8 caracteres.");
+        if (senha.length < 15) {
+            mensagem("A senha deve possuir pelo menos 15 caracteres.");
             return;
         }
 
@@ -200,7 +200,7 @@ async function cadastrarProfissional() {
 
         if (error) {
             if (error.code === "weak_password") {
-                mensagem("Escolha uma senha mais forte.");
+                mensagem("Escolha uma senha mais forte, com pelo menos 15 caracteres.");
             } else {
                 mensagem("Se o cadastro estiver pendente, verifique seu e-mail. Caso já possua conta, entre ou recupere sua senha.");
             }
@@ -315,7 +315,7 @@ function mostrarRecuperacao(session) {
     el("acesso").hidden = true;
     el("recuperacao").hidden = false;
 
-    mensagem("Escolha uma nova senha para sua conta.");
+    mensagem("Escolha uma nova senha para sua conta, com pelo menos 15 caracteres.");
 
 }
 
@@ -332,8 +332,8 @@ async function salvarNovaSenha() {
         const senha = el("novaSenha").value;
         const confirmar = el("confirmarSenha").value;
 
-        if (senha.length < 8) {
-            mensagem("A senha deve possuir pelo menos 8 caracteres.");
+        if (senha.length < 15) {
+            mensagem("A senha deve possuir pelo menos 15 caracteres.");
             return;
         }
 
