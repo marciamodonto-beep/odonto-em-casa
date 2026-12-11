@@ -24,6 +24,13 @@
 
 <section id="acesso">
 
+<div style="background:#e4f2f5; border-radius:12px; padding:16px; margin-bottom:24px;">
+<p style="margin-top:0;"><strong>É seu primeiro acesso?</strong></p>
+<p>Role a página para baixo até a seção <strong>Primeiro acesso — Criar conta</strong>, informe seu e-mail e crie uma senha.</p>
+<button type="button" onclick="document.getElementById('primeiroAcesso').focus({preventScroll:true}); document.getElementById('primeiroAcesso').scrollIntoView({block:'start'});">↓ Criar minha primeira conta</button>
+<p style="margin-bottom:0;">Já criou sua conta? Utilize a opção Entrar logo abaixo, após confirmar seu e-mail.</p>
+</div>
+
 <h2>Já possui uma conta? — Entrar</h2>
 
 <p>Já informou seu e-mail e criou uma senha? Confirme seu e-mail e entre aqui para preencher ou atualizar seu cadastro profissional.</p>
@@ -44,7 +51,7 @@
 
 <hr>
 
-<h2>Primeiro acesso — Criar conta</h2>
+<h2 id="primeiroAcesso" tabindex="-1">Primeiro acesso — Criar conta</h2>
 
 <p>Crie sua conta de acesso somente se ainda não possui uma. Cadastro disponível para categorias profissionais liberadas pela administração.</p>
 
