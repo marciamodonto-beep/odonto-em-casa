@@ -24,9 +24,29 @@
 
 <section id="acesso">
 
-<h2>Criar conta profissional</h2>
+<h2>Já possui uma conta? — Entrar</h2>
 
-<p>Cadastro disponível para categorias profissionais liberadas pela administração. Complete seu perfil profissional após entrar.</p>
+<p>Já informou seu e-mail e criou uma senha? Confirme seu e-mail e entre aqui para preencher ou atualizar seu cadastro profissional.</p>
+
+<label for="loginEmail">E-mail de acesso</label>
+<input id="loginEmail" type="email" placeholder="Seu e-mail" autocomplete="email" required>
+
+<label for="loginSenha">Senha de acesso</label>
+<input id="loginSenha" type="password" placeholder="Sua senha" autocomplete="current-password" required>
+
+<button type="button" onclick="entrar()">Entrar</button>
+
+<p>Para recuperar a senha ou reenviar a confirmação, informe seu e-mail de acesso acima.</p>
+
+<button class="secondary" type="button" onclick="recuperarSenha()">Esqueci minha senha</button>
+
+<button class="secondary" type="button" onclick="reenviarConfirmacao()">Reenviar confirmação de e-mail</button>
+
+<hr>
+
+<h2>Primeiro acesso — Criar conta</h2>
+
+<p>Crie sua conta de acesso somente se ainda não possui uma. Cadastro disponível para categorias profissionais liberadas pela administração.</p>
 
 <details id="documentosLegais">
 <summary>Termos de Uso e Política de Privacidade</summary>
@@ -43,21 +63,7 @@
 
 <button id="btnCadastro" type="button" onclick="cadastrarProfissional()">Criar minha conta</button>
 
-<hr>
-
-<h2>Já possui cadastro?</h2>
-
-<label for="loginEmail">E-mail de acesso</label>
-<input id="loginEmail" type="email" placeholder="Seu e-mail" autocomplete="email" required>
-
-<label for="loginSenha">Senha de acesso</label>
-<input id="loginSenha" type="password" placeholder="Sua senha" autocomplete="current-password" required>
-
-<button type="button" onclick="entrar()">Entrar</button>
-
-<button class="secondary" type="button" onclick="recuperarSenha()">Esqueci minha senha</button>
-
-<button class="secondary" type="button" onclick="reenviarConfirmacao()">Reenviar confirmação de e-mail</button>
+<p><strong>Importante:</strong> Após criar sua conta, confirme seu e-mail pelo link recebido. Retorne a esta página e utilize a opção Entrar, na parte superior, para completar seu cadastro profissional. Não crie outra conta.</p>
 
 </section>
 
