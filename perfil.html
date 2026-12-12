@@ -405,12 +405,25 @@ async function otimizarFotoPerfil(arquivo){
             imagem, 0, 0, canvas.width, canvas.height
         );
 
-        const blob = await new Promise(resolve =>
-            canvas.toBlob(resolve, "image/webp", 0.85)
-        );
+        let blob = await new Promise(resolve => {
+            try{ canvas.toBlob(resolve, "image/webp", 0.85); }
+            catch{ resolve(null); }
+        });
 
         if(!blob || blob.type !== "image/webp"){
-            throw new Error("Não foi possível converter a fotografia.");
+            // Alternativa para navegadores sem codificação WebP nativa.
+            try{
+                const {encode} = await import("https://esm.sh/@jsquash/webp@1.5.0");
+                const pixels = contexto.getImageData(0, 0, canvas.width, canvas.height);
+                const dados = await encode(pixels, {quality:85});
+                const assinatura = new Uint8Array(dados, 0, 12);
+                if(String.fromCharCode(...assinatura.slice(0,4)) !== "RIFF" ||
+                   String.fromCharCode(...assinatura.slice(8,12)) !== "WEBP")throw new Error();
+                blob = new Blob([dados], {type:"image/webp"});
+            }catch(error){
+                console.error("Falha na conversão WebP alternativa", error);
+                throw new Error("Não foi possível converter a fotografia.");
+            }
         }
 
         if(blob.size > 5 * 1024 * 1024){
