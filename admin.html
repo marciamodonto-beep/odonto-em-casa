@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel Administrativo - Odonto em Casa</title>
 <link rel="stylesheet" href="estilo.css">
+<style>
+#estatisticas { margin-bottom: 1.5rem; }
+#estatisticas .est_tabela { overflow-x: auto; margin-bottom: 1rem; }
+#estatisticas table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+#estatisticas th, #estatisticas td { padding: .55rem; border-bottom: 1px solid #bbb; text-align: left; }
+#estatisticas th:not(:first-child), #estatisticas td:not(:first-child) { text-align: right; }
+#estatisticas .est_grafico { display: grid; gap: .45rem; max-height: 24rem; overflow-y: auto; }
+#estatisticas .est_linha { display: grid; grid-template-columns: 6.5rem 1fr 3.5rem; align-items: center; gap: .5rem; }
+#estatisticas meter { width: 100%; height: 1rem; }
+#estatisticas details { margin: 1rem 0; }
+#estatisticas summary { cursor: pointer; font-weight: bold; }
+</style>
 </head>
 
 <body class="admin">
@@ -23,6 +35,22 @@
 
 <section id="area" hidden>
 
+<section id="estatisticas" aria-labelledby="est_titulo">
+<h2 id="est_titulo">Estatísticas da busca pública</h2>
+<p>Acessos representam carregamentos da página; buscas e cliques são eventos, não pessoas únicas ou atendimentos confirmados.</p>
+<div class="filtros-admin">
+<label>Período<select id="est_periodo"><option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="custom">Personalizado</option></select></label>
+<label>Início<input type="date" id="est_inicio"></label>
+<label>Fim<input type="date" id="est_fim"></label>
+</div>
+<button type="button" id="est_consultar">Consultar estatísticas</button>
+<p id="est_mensagem" role="status" aria-live="polite">Selecione o período e clique em consultar.</p>
+<div id="est_resultado" hidden>
+<div id="est_indicadores" class="indicadores"></div>
+<div id="est_detalhes"></div>
+</div>
+</section>
+<hr>
 <h2>Visão geral dos cadastros</h2>
 <div id="indicadores" class="indicadores"></div>
 
@@ -219,6 +247,7 @@ setInterval(() => { void conferirAcesso(); }, 60000);
 
 mensagem.textContent = "Área administrativa";
 area.hidden = false;
+estPreparar();
 
 for (const id of [
 "f_nome",
@@ -1266,6 +1295,99 @@ p_observacao: observacao.trim() || null
 }
 );
 
+}
+
+
+// Estatísticas: consulta administrativa agregada, sem novos serviços externos.
+const estNumero = v => Number(v ?? 0) || 0;
+const estFmt = v => estNumero(v).toLocaleString("pt-BR");
+function estHoje() {
+    const partes = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit"}).formatToParts(new Date());
+    const p = Object.fromEntries(partes.map(x => [x.type,x.value]));
+    return `${p.year}-${p.month}-${p.day}`;
+}
+function estData(v) { return String(v).split("-").reverse().join("/"); }
+function estPeriodo() {
+    const modo = el("est_periodo").value;
+    const hoje = estHoje();
+    el("est_inicio").max = hoje; el("est_fim").max = hoje;
+    if (modo !== "custom") {
+        const d = new Date(hoje + "T00:00:00Z");
+        d.setUTCDate(d.getUTCDate() - Number(modo) + 1);
+        el("est_inicio").value = d.toISOString().slice(0,10);
+        el("est_fim").value = hoje;
+    }
+    el("est_inicio").disabled = el("est_fim").disabled = modo !== "custom";
+    el("est_resultado").hidden = true;
+    el("est_mensagem").textContent = "Clique em consultar para atualizar o período.";
+}
+function estTabela(titulo, cabecalhos, linhas) {
+    const detalhes = document.createElement("details");
+    const resumo = document.createElement("summary"); resumo.textContent = titulo + " (" + linhas.length + ")"; detalhes.append(resumo);
+    if (!linhas.length) { const p = document.createElement("p"); p.textContent = "Nenhum registro no período."; detalhes.append(p); return detalhes; }
+    const wrap = document.createElement("div"); wrap.className = "est_tabela";
+    const tabela = document.createElement("table"); tabela.setAttribute("aria-label",titulo);
+    const tr = tabela.createTHead().insertRow();
+    for (const nome of cabecalhos) { const th = document.createElement("th"); th.scope = "col"; th.textContent = nome; tr.append(th); }
+    const corpo = tabela.createTBody();
+    for (const linha of linhas) { const r = corpo.insertRow(); for (const v of linha) r.insertCell().textContent = String(v ?? "—"); }
+    wrap.append(tabela); detalhes.append(wrap); return detalhes;
+}
+function estRender(d) {
+    const indicadores = el("est_indicadores"), detalhes = el("est_detalhes");
+    indicadores.replaceChildren(); detalhes.replaceChildren();
+    const com = estNumero(d.buscas_com_resultados), sem = estNumero(d.buscas_sem_resultados);
+    for (const [nome,valor] of [["Acessos",estFmt(d.acessos)],["Buscas totais",estFmt(com+sem)],["Com resultados",estFmt(com)],["Sem resultados",estFmt(sem)],["Cliques no WhatsApp",estFmt(d.cliques_whatsapp)],["Buscas sem resultados (%)",com+sem ? (100*sem/(com+sem)).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%" : "—"]]) {
+        const card = document.createElement("div"); card.className="card"; campo(card,nome,valor); indicadores.append(card);
+    }
+    const ordenar = (a,chave) => [...(a || [])].sort((x,y)=>estNumero(y[chave])-estNumero(x[chave]));
+    const cols = ["Com resultados","Sem resultados","Total"];
+    const valores = r => [estFmt(r.com_resultados),estFmt(r.sem_resultados),estFmt(estNumero(r.com_resultados)+estNumero(r.sem_resultados))];
+    detalhes.append(estTabela("Demanda por estado",["UF",...cols],ordenar(d.por_estado,"total").map(r=>[r.uf,...valores(r)])));
+    detalhes.append(estTabela("Demanda por município",["Município",...cols],ordenar(d.por_municipio,"total").map(r=>[`${r.municipio} - ${r.uf}`,...valores(r)])));
+    detalhes.append(estTabela("Demanda não atendida",["Município",...cols],ordenar(d.por_municipio,"sem_resultados").filter(r=>estNumero(r.sem_resultados)>0).map(r=>[`${r.municipio} - ${r.uf}`,...valores(r)])));
+    detalhes.append(estTabela("Categorias profissionais",["Categoria",...cols],(d.por_categoria||[]).map(r=>[r.categoria||r.categoria_codigo,...valores(r)])));
+    detalhes.append(estTabela("Cliques por profissional",["Profissional","Cliques"],ordenar(d.por_profissional,"cliques").map(r=>[r.nome,estFmt(r.cliques)])));
+    const dias = [...(d.por_dia||[])].sort((a,b)=>a.data.localeCompare(b.data));
+    const h = document.createElement("h3"); h.textContent="Evolução diária"; detalhes.append(h);
+    const label = document.createElement("label"); label.textContent="Indicador do gráfico ";
+    const seletor = document.createElement("select");
+    for (const [v,t] of [["acessos","Acessos"],["buscas","Buscas totais"],["com_resultados","Buscas com resultados"],["sem_resultados","Buscas sem resultados"],["cliques","Cliques no WhatsApp"]]) { const o=document.createElement("option"); o.value=v; o.textContent=t; seletor.append(o); }
+    label.append(seletor); detalhes.append(label);
+    const grafico=document.createElement("div"); grafico.className="est_grafico"; detalhes.append(grafico);
+    function desenhar() {
+        grafico.replaceChildren();
+        const valor = r => seletor.value === "buscas" ? estNumero(r.com_resultados)+estNumero(r.sem_resultados) : estNumero(r[seletor.value]);
+        const max = Math.max(1,...dias.map(valor));
+        for (const r of dias) { const linha=document.createElement("div"); linha.className="est_linha"; const data=document.createElement("span"); data.textContent=estData(r.data); const barra=document.createElement("meter"); barra.min=0; barra.max=max; barra.value=valor(r); barra.setAttribute("aria-label",data.textContent); const n=document.createElement("span"); n.textContent=estFmt(valor(r)); linha.append(data,barra,n); grafico.append(linha); }
+    }
+    seletor.addEventListener("change",desenhar); desenhar();
+    detalhes.append(estTabela("Dados diários",["Data","Acessos","Com resultados","Sem resultados","Cliques"],dias.map(r=>[estData(r.data),estFmt(r.acessos),estFmt(r.com_resultados),estFmt(r.sem_resultados),estFmt(r.cliques)])));
+}
+async function estConsultar() {
+    const b=el("est_consultar"); if (b.disabled) return;
+    const msg=el("est_mensagem"), resultado=el("est_resultado");
+    const inicio=el("est_inicio").value, fim=el("est_fim").value;
+    resultado.hidden=true;
+    if (!inicio || !fim || inicio>fim || fim>estHoje() || (Date.parse(fim)-Date.parse(inicio))/86400000>365) { msg.textContent="Informe um período válido de até 366 dias, sem datas futuras."; return; }
+    b.disabled=true; el("est_periodo").disabled=true; el("est_inicio").disabled=true; el("est_fim").disabled=true;
+    msg.textContent="Consultando estatísticas...";
+    try {
+        if (!await conferirAcesso()) return;
+        const {data,error}=await clienteSupabase.rpc("consultar_estatisticas",{p_inicio:inicio,p_fim:fim});
+        if (acessoEncerrado) return;
+        if (error) throw error;
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Resposta inválida");
+        estRender(data); resultado.hidden=false;
+        msg.textContent=`Período: ${estData(inicio)} a ${estData(fim)} (horário de Brasília). Dados desde o início da coleta.`;
+    } catch(e) { if (!acessoEncerrado) { msg.textContent="Não foi possível consultar as estatísticas. Tente novamente."; console.error("Estatísticas:",e); } }
+    finally { if (!acessoEncerrado) { b.disabled=false; el("est_periodo").disabled=false; el("est_inicio").disabled=el("est_fim").disabled=el("est_periodo").value!=="custom"; } }
+}
+function estPreparar() {
+    estPeriodo();
+    el("est_periodo").addEventListener("change",estPeriodo);
+    for (const id of ["est_inicio","est_fim"]) el(id).addEventListener("change",()=>{el("est_resultado").hidden=true; el("est_mensagem").textContent="Clique em consultar para atualizar o período.";});
+    el("est_consultar").addEventListener("click",estConsultar);
 }
 
 iniciar();
