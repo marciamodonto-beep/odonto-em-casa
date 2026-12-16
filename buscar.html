@@ -33,6 +33,12 @@ const clienteSupabase = window.supabase.createClient(
 "sb_publishable_gxSIMwZsEcWE8jkCIN3hqQ_4ATyz7Gu"
 );
 const el = id => document.getElementById(id);
+// Estatísticas agregadas: falhas não interferem na busca ou no contato.
+async function registrarEstatistica(funcao, parametros = {}) {
+    try {
+        await clienteSupabase.rpc(funcao, parametros);
+    } catch (_) { /* Estatísticas são auxiliares. */ }
+}
 const dias = {segunda:"Segunda-feira",terca:"Terça-feira",quarta:"Quarta-feira",quinta:"Quinta-feira",sexta:"Sexta-feira",sabado:"Sábado",domingo:"Domingo"};
 const periodos = {manha:"Manhã",tarde:"Tarde",noite:"Noite"};
 const normalizar = texto => String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -163,6 +169,7 @@ el("estado").addEventListener("change", async () => {
 
         for (const m of data) {
             opcao(cidade, m.municipio, m.municipio);
+            cidade.lastElementChild.dataset.codigoIbge = m.codigo_ibge;
         }
 
         cidade.disabled = !data.length;
@@ -300,7 +307,7 @@ function criarCard(d){
  const bloco=add("div","");bloco.className="resumo-horarios";add("strong","Disponibilidade profissional",bloco);
  if(d.indisponivel_temporariamente)add("p","Temporariamente indisponível",bloco);else{for(const dia of Object.keys(dias)){const ps=h.filter(x=>x[0]===dia).map(x=>periodos[x[1]]);if(ps.length)add("p",dias[dia]+": "+ps.join(", "),bloco);}if(d.atendimento_sob_consulta)add("p","Atendimento mediante consulta",bloco);if(d.disponibilidade)add("p",d.disponibilidade,bloco);add("p","Confirme diretamente com o profissional. Não é uma reserva.",bloco);}
  let n=String(d.whatsapp||"").replace(/\D/g,"");if(n.length===10||n.length===11)n="55"+n;
- if(/^55\d{10,11}$/.test(n)){const a=add("a","Contato pelo WhatsApp");a.className="contact";a.href="https://wa.me/"+n+"?text="+encodeURIComponent("Olá! Encontrei seu perfil no Odonto em Casa e gostaria de informações sobre atendimento domiciliar.");a.target="_blank";a.rel="noopener noreferrer";}else add("p","WhatsApp não informado.").className="note";
+ if(/^55\d{10,11}$/.test(n)){const a=add("a","Contato pelo WhatsApp");a.className="contact";a.href="https://wa.me/"+n+"?text="+encodeURIComponent("Olá! Encontrei seu perfil no Odonto em Casa e gostaria de informações sobre atendimento domiciliar.");a.target="_blank";a.rel="noopener noreferrer";a.addEventListener("click",()=>{if(d.profissional_id)void registrarEstatistica("registrar_clique_whatsapp",{p_profissional_id:d.profissional_id});});}else add("p","WhatsApp não informado.").className="note";
  const areaPublicacoes = document.createElement("div");
 
 card.append(areaPublicacoes);
@@ -328,9 +335,10 @@ queueMicrotask(() => {
 
 return card;
 }
-el("filtros").addEventListener("submit",async e=>{e.preventDefault();if(!el("categoria").value||!el("estado").value||!el("cidade").value){el("status").textContent="Selecione a categoria, o estado e o município.";return;}limparResultados();const id=buscaId;const f=Object.fromEntries(["categoria","estado","cidade","especialidade","habilitacao","servico","dia","periodo"].map(k=>[k,el(k).value]));f.disponivel=el("disponivel").checked;el("buscar").disabled=true;el("status").textContent="Buscando profissionais...";try{let encontrados=[];const tamanho=200;for(let inicio=0;;inicio+=tamanho){let consulta=clienteSupabase.from("profissionais_publicos").select("nome,categoria_codigo,profissao,conselho,registro_profissional,uf_registro_profissional,exige_supervisao,especialidades,habilitacoes,servicos_oferecidos,descricao,estado,cidade,cidades_atendidas,whatsapp,disponibilidade,horarios_atendimento,atendimento_sob_consulta,indisponivel_temporariamente").eq("categoria_codigo",f.categoria).eq("estado",f.estado).or(filtroMunicipio(f.cidade)).order("nome").order("uf_registro_profissional").order("registro_profissional").range(inicio,inicio+tamanho-1);if(f.disponivel||f.dia||f.periodo)consulta=consulta.eq("indisponivel_temporariamente",false);const {data,error}=await consulta;if(id!==buscaId)return;if(error)throw error;encontrados.push(...data.filter(d=>corresponde(d,f)));if(data.length<tamanho)break;}el("status").textContent="Profissionais encontrados: "+encontrados.length;if(!encontrados.length)el("resultados").textContent="Nenhum profissional encontrado para os critérios informados. Experimente retirar os filtros opcionais ou selecionar outro município.";else encontrados.forEach(d=>el("resultados").append(criarCard(d)));}catch(e){if(id===buscaId)el("status").textContent="Não foi possível concluir a busca. Tente novamente.";}finally{if(id===buscaId)el("buscar").disabled=false;}});
+el("filtros").addEventListener("submit",async e=>{e.preventDefault();if(!el("categoria").value||!el("estado").value||!el("cidade").value){el("status").textContent="Selecione a categoria, o estado e o município.";return;}limparResultados();const id=buscaId;const f=Object.fromEntries(["categoria","estado","cidade","especialidade","habilitacao","servico","dia","periodo"].map(k=>[k,el(k).value]));f.codigoIbge=el("cidade").selectedOptions[0]?.dataset.codigoIbge;f.disponivel=el("disponivel").checked;el("buscar").disabled=true;el("status").textContent="Buscando profissionais...";try{let encontrados=[];const tamanho=200;for(let inicio=0;;inicio+=tamanho){let consulta=clienteSupabase.from("profissionais_publicos").select("profissional_id,nome,categoria_codigo,profissao,conselho,registro_profissional,uf_registro_profissional,exige_supervisao,especialidades,habilitacoes,servicos_oferecidos,descricao,estado,cidade,cidades_atendidas,whatsapp,disponibilidade,horarios_atendimento,atendimento_sob_consulta,indisponivel_temporariamente").eq("categoria_codigo",f.categoria).eq("estado",f.estado).or(filtroMunicipio(f.cidade)).order("nome").order("uf_registro_profissional").order("registro_profissional").range(inicio,inicio+tamanho-1);if(f.disponivel||f.dia||f.periodo)consulta=consulta.eq("indisponivel_temporariamente",false);const {data,error}=await consulta;if(id!==buscaId)return;if(error)throw error;encontrados.push(...data.filter(d=>corresponde(d,f)));if(data.length<tamanho)break;}el("status").textContent="Profissionais encontrados: "+encontrados.length;if(!encontrados.length)el("resultados").textContent="Nenhum profissional encontrado para os critérios informados. Experimente retirar os filtros opcionais ou selecionar outro município.";else encontrados.forEach(d=>el("resultados").append(criarCard(d)));if(f.codigoIbge)void registrarEstatistica("registrar_busca",{p_codigo_ibge:f.codigoIbge,p_categoria_codigo:f.categoria,p_com_resultados:encontrados.length>0});}catch(e){if(id===buscaId)el("status").textContent="Não foi possível concluir a busca. Tente novamente.";}finally{if(id===buscaId)el("buscar").disabled=false;}});
 async function carregarCategorias(){const c=el("categoria");try{const {data,error}=await clienteSupabase.rpc("listar_categorias_ativas");if(error)throw error;c.replaceChildren();opcao(c,"","Selecione a profissão");for(const item of data)opcao(c,item.codigo,item.nome);c.disabled=!data.length;if(data.length===1)c.selectedIndex=1;}catch(e){c.replaceChildren();opcao(c,"","Categorias indisponíveis");el("status").textContent="Não foi possível carregar as categorias. Recarregue a página.";}}
 carregarCategorias();carregarEstados();
+void registrarEstatistica("registrar_acesso_busca");
 </script>
 <footer>Odonto em Casa · Saúde domiciliar</footer>
 </body>
